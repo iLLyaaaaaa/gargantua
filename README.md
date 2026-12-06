@@ -17,14 +17,14 @@ A Schwarzschild black hole, ray-traced in real time in your browser.
 
 | | |
 |---|---|
-| ![爱因斯坦环](screenshots/ring.jpg) | ![俯视](screenshots/topdown.jpg) |
-| ![电影](screenshots/cinema.jpg) | ![霓虹](screenshots/neon.jpg) |
+| ![爱因斯坦环](screenshots/einstein-ring.jpg) | ![俯视](screenshots/topdown.jpg) |
+| ![环形渐变](screenshots/ring.jpg) | ![流转](screenshots/cycle.jpg) |
 | ![冰蓝](screenshots/ice.jpg) | ![真实](screenshots/real.jpg) |
 
 ### 能做什么
 
 - **拖动**环绕，**滚轮 / 双指**缩放；切到“移动黑洞”可以拖着黑洞在星空里走，经过的星光会被弯曲
-- **五种风格**：深渊、电影、真实、霓虹、冰蓝；也可以自己调颜色、渐变、环境、镜头
+- **五种预设**：深渊、真实、冰蓝，加两种渐变：**流转**（整体色调缓缓循环）和**环形**（彩色光环跟着吸积盘一起转）；也可以自己调颜色、环境、镜头
 - **两分钟的宇宙循环**：一颗恒星靠近 → 被弯成爱因斯坦环 → 被撕碎，吸积盘涨潮、点燃 → 光的回声 → 新恒星诞生 → 归于死寂。也可以随时“召唤一颗恒星”
 - **时间膨胀**：离黑洞越近，外面的星空闪得越快、越偏蓝
 - **随机、分享、导入**：一键随机一个黑洞；“复制参数码”发给别人，粘贴到“导入”就能还原
@@ -55,7 +55,7 @@ A single HTML file that traces light through a black hole's gravity, pixel by pi
 ### What you can do
 
 - **Drag** to orbit, **scroll / pinch** to zoom; switch to *move hole* and drag the black hole across the sky to watch it bend the starlight it passes
-- **Five looks**: Abyss, Cinema, Real, Neon, Ice; or tune color, gradients, environment and camera yourself
+- **Five presets**: Abyss, Real, Ice, plus two gradients: **Cycle** (the palette slowly drifts) and **Ring** (a rainbow that turns with the disk); or tune color, environment and camera yourself
 - **A two-minute cosmic cycle**: a star drifts in → bends into an Einstein ring → is torn apart, the disk swells and ignites → an echo of light spreads → new stars are born → silence. Or *summon a star* any time
 - **Time dilation**: the closer you get, the faster and bluer the outside sky flickers
 - **Randomize, share, import**: copy a settings code, send it, paste it into *Import* to restore the same black hole
