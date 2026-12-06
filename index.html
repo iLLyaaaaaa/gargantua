@@ -110,7 +110,7 @@ body.en .cap{letter-spacing:.05em;white-space:normal;width:min(90vw,640px);text-
     <div class="row"><span>颗粒暗角</span><input type="range" id="grain" min="0" max="2" step="0.05" value="1"><input type="number" class="num" id="grain_o" min="0" max="2" step="0.05" aria-label="数值"></div>
     <div class="row"><span>画面倾斜</span><input type="range" id="roll" min="-30" max="30" step="1" value="-11"><input type="number" class="num" id="roll_o" min="-30" max="30" step="1" aria-label="数值"></div>
   </details>
-  <div class="btns"><button id="movem" aria-pressed="false">拖动：转视角</button><button id="snd" aria-pressed="false">声音：关</button><button id="hd">高清渲染一帧</button><button id="save">保存图片</button><button id="reset">复位视角</button><button id="lang">语言：中文</button><button id="wall">4K 壁纸</button><button id="film">录制宣传片</button></div>
+  <div class="btns"><button id="movem" aria-pressed="false">拖动：转视角</button><button id="snd" aria-pressed="false">声音：关</button><button id="hd">高清渲染一帧</button><button id="save">保存图片</button><button id="reset">复位视角</button><button id="lang">语言：中文</button><button id="wall">4K 壁纸</button><button id="film">录制宣传片</button><button id="filmq">录制画质：高</button></div>
   </div>
 </details>
 <div class="toast" id="toast" role="status"></div>
@@ -381,7 +381,7 @@ function resize(){if(REC)return;moved=true;const d=Math.min(2,window.devicePixel
  alloc(Math.max(2,Math.round(cv.width*scale)),Math.max(2,Math.round(cv.height*scale)))}
 const ro=new ResizeObserver(()=>{resize();dirty=true});ro.observe(document.body);
 const $=id=>document.getElementById(id);
-let summonN=0,CAPON=true,capI=-1,capT=0,MOOD=1,GRID=0,DIR=-1,EVON=true,cycOff=4,GMODE=0,MOVE=false,hsx=0,hsy=0;document.body.classList.add('abyss');
+let CYCOV=null,FILMQ='hq',summonN=0,CAPON=true,capI=-1,capT=0,MOOD=1,GRID=0,DIR=-1,EVON=true,cycOff=4,GMODE=0,MOVE=false,hsx=0,hsy=0;document.body.classList.add('abyss');
 const ids=['mood','hueHi','hueLo','tint','gspeed','sat','bright','detail','thick','warp','spiral','doppler','speed','neb','dust','stars','moat','bloom','fov','orbit','grain','roll'];
 const prm={};
 function readP(){for(const k of ids){prm[k]=+$(k).value;const dg=(k==='roll'||k==='hueHi'||k==='hueLo')?0:(k==='orbit'?3:(k==='fov'?1:2));if(document.activeElement!==$(k+'_o'))$(k+'_o').value=prm[k].toFixed(dg)}MOOD=prm.mood;document.body.classList.toggle('abyss',MOOD>0.5)}
@@ -504,7 +504,7 @@ function snDir(cy){const a=[1,0,0],b=[0,0,1];const ph=hsh(cy*3.7)*6.283;
  const base=nrm([-Math.sin(-0.3),0,-Math.cos(-0.3)]);const v=nrm([0,1,2].map(i=>a[i]*Math.cos(ph)+b[i]*Math.sin(ph)));
  return nrm(base.map((x,i)=>x+v[i]*(0.15+0.2*hsh(cy*5.1))))}
 function evU(t){
- const c=TC!==null?+TC:(((t-cycOff)%CY)+CY)%CY, cy=TC!==null?+(new URLSearchParams(location.search).get('cy')||3):Math.floor((t-cycOff)/CY);
+ const c=CYCOV!==null?CYCOV:TC!==null?+TC:(((t-cycOff)%CY)+CY)%CY, cy=TC!==null?+(new URLSearchParams(location.search).get('cy')||3):Math.floor((t-cycOff)/CY);
  const C=cam(), A=nrm(C.c), sd=nrm(crs(A,[0,1,0]));
  let up=crs(sd,A);if(up[1]<0)up=up.map(x=>-x);
  const sdd=cy*13.7+summonN*7.31, H=k=>hsh(sdd+k*1.93);
@@ -564,12 +564,15 @@ $('film').onclick=async()=>{if(REC)return;
  if(!('VideoEncoder' in window)){toast(T('这个浏览器不支持录制，请用新版 Chrome 或 Edge'));return}
  let MM;try{const u=URL.createObjectURL(new Blob([document.getElementById('mp4mux').textContent],{type:'text/javascript'}));MM=await import(u)}catch(e){console.error(e);toast(T('录制组件加载失败'));return}
  const saved=code(),savedG=GMODE,savedEv=EVON,savedCyc=cycOff,savedSum=summonN;
- const restore=()=>{$('recbar').style.display='none';applyCode(saved);setG(savedG);EVON=savedEv;cycOff=savedCyc;summonN=savedSum;endSize();paused=false};
+ const restore=()=>{CYCOV=null;$('recbar').style.display='none';applyCode(saved);setG(savedG);EVON=savedEv;cycOff=savedCyc;summonN=savedSum;endSize();paused=false};
  try{
- const Wv=1920,Hv=1080,FPS=60,DUR=+(new URLSearchParams(location.search).get('filmdur')||150),N=DUR*FPS,T0=40;
+ const HQ=FILMQ==='hq',Wv=1920,Hv=1080,FPS=HQ?60:30,DUR=+(new URLSearchParams(location.search).get('filmdur')||60),N=Math.round(DUR*FPS),T0=40;
+ const SEG=[[5,12,0,10.5],[12,17,10.5,15],[17,23,15,32],[23,29,32,40],[29,35,40,55],[35,41,55,86],[41,45,87,92],[45,47,100,112]];
+ const cycAt=tv=>{if(tv<5)return 0;for(const [a,b,c0,c1] of SEG)if(tv<b)return c0+(c1-c0)*(tv-a)/(b-a);return 112};
+ const VCAPS=[[5,0],[12,1],[17,2],[23,3],[29,4],[35,5],[41,6],[45,7]];
  paused=true;scale=1;setSize(Wv,Hv);$('panel').open=false;
  const bar=$('recbar');bar.style.display='block';
- const sr=48000;const abuf=await droneAudio(sr,DUR,[12+29,12+33,12+62]);
+ const sr=48000;const abuf=await droneAudio(sr,DUR,[22,25,36]);
  let acfg={codec:'mp4a.40.2',sampleRate:sr,numberOfChannels:2,bitrate:192000};
  try{if(!(await AudioEncoder.isConfigSupported(acfg)).supported)acfg={codec:'opus',sampleRate:sr,numberOfChannels:2,bitrate:160000}}catch(e){acfg=null}
  const target=new MM.ArrayBufferTarget();
@@ -580,28 +583,29 @@ $('film').onclick=async()=>{if(REC)return;
  const FONT='"Noto Sans SC","Microsoft YaHei","PingFang SC",system-ui,sans-serif';
  const txt=(t,y,size,a,weight,spacing)=>{if(a<=0)return;ox.save();ox.globalAlpha=a;ox.fillStyle='#dfe5ee';ox.shadowColor='#000';ox.shadowBlur=18;ox.font=(weight||300)+' '+size+'px '+FONT;ox.textAlign='center';ox.letterSpacing=(spacing||0)+'px';ox.fillText(t,Wv/2,y);ox.restore()};
  const STY=[['abyss',0.65,30,0.35],['ring',0.18,21,-0.9],['real',0.05,14,0.4],['cycle',0.32,26,-0.2],['ice',-0.18,20,0.9]];
- cycOff=T0+12;summonN=0;EVON=true;let to=0,lastStyle=-1;
+ summonN=0;EVON=true;cycOff=T0;let to=0,lastStyle=-1;
+ const F0=Math.round((+(new URLSearchParams(location.search).get('filmstart')||0))*FPS);
  applyPreset('abyss');hsx=0;hsy=0;
  const t0r=performance.now();
- for(let f=0;f<N;f++){const tv=f/FPS;let cut=f===0;
-  if(tv<132){ if(lastStyle!==-1){} const a=ease(tv/12);dist=42+(17-42)*a;el=0.26+(0.07-0.26)*a;az=-0.95+0.6*a+(tv>12?(tv-12)*0.0028:0);
-   if(tv>12){el=0.07+0.035*Math.sin((tv-12)/120*Math.PI);dist=17-1.5*Math.sin((tv-12)/120*Math.PI)} }
-  else if(tv<147){const k=Math.min(4,Math.floor((tv-132)/3));if(k!==lastStyle){lastStyle=k;cut=true;const st=STY[k];applyPreset(st[0]);el=st[1];dist=st[2];az=st[3];EVON=false}
+ for(let f=F0;f<N;f++){const tv=f/FPS;let cut=f===F0;
+  if(tv<47){ CYCOV=cycAt(tv); const a=ease(tv/5);dist=42+(17-42)*a;el=0.26+(0.07-0.26)*a;az=-0.95+0.6*a+(tv>5?(tv-5)*0.006:0);
+   if(tv>5){const w=Math.sin((tv-5)/42*Math.PI);el=0.07+0.035*w;dist=17-1.5*w} }
+  else if(tv<57){CYCOV=null;const k=Math.min(4,Math.floor((tv-47)/2));if(k!==lastStyle){lastStyle=k;cut=true;const st=STY[k];applyPreset(st[0]);el=st[1];dist=st[2];az=st[3];EVON=false}
    az+=0.06/FPS}
   else{ if(lastStyle!==5){lastStyle=5;cut=true;applyPreset('abyss');el=0.07;dist=19;az=-0.3;EVON=false} az+=0.02/FPS }
   const rate=Math.min(6,Math.pow((1-2/17)/(1-2/dist),5));to+=rate/FPS;tOut=to;
   const TT=T0+tv;
-  draw(TT,1100,0.8,cut?1:0.5);draw(TT+0.5/FPS,1100,0.8,cut?0.5:0.5);
+  if(HQ){draw(TT,1100,0.8,cut?1:0.5);draw(TT+0.5/FPS,1100,0.8,0.5)}else draw(TT,1100,1.0,cut?1:0.5);
   ox.drawImage(cv,0,0,Wv,Hv);
-  let fade=Math.min(1,tv/3)*Math.min(1,(DUR-tv)/2.5);if(fade<1){ox.fillStyle='rgba(0,0,0,'+(1-fade)+')';ox.fillRect(0,0,Wv,Hv)}
-  const ta=Math.min(1,Math.max(0,(tv-2.5)/1.5))*Math.min(1,Math.max(0,(10-tv)/1.5));
+  let fade=Math.min(1,tv/1.5)*Math.min(1,(Math.max(DUR,60)-tv)/1.5);if(fade<1){ox.fillStyle='rgba(0,0,0,'+(1-fade)+')';ox.fillRect(0,0,Wv,Hv)}
+  const ta=Math.min(1,Math.max(0,(tv-0.8)/1))*Math.min(1,Math.max(0,(4.6-tv)/1));
   txt('卡冈图雅',Hv*0.42,96,ta,200,24);txt('GARGANTUA',Hv*0.42+70,30,ta*0.8,300,18);
-  if(tv>=12&&tv<132){const c=tv-12;let k=-1;for(let i=0;i<FILM_CAPS.length;i++)if(c>=FILM_CAPS[i][0])k=i;
-   if(k>=0){const dt=c-FILM_CAPS[k][0];const a=Math.min(1,dt/1.2)*Math.min(1,Math.max(0,(5.5-dt)/1.2));txt(FILM_CAPS[k][1],Hv*0.84,34,a*0.9,300,6);txt(FILM_CAPS[k][2],Hv*0.84+44,22,a*0.7,300,3)}}
-  if(tv>=147){const a=Math.min(1,(tv-147)/1)*Math.min(1,(DUR-tv)/1.5);txt('卡冈图雅 · GARGANTUA',Hv*0.45,52,a,200,12);txt('Made with Claude  ·  '+REPO_URL,Hv*0.45+60,24,a*0.75,300,3)}
-  const vf=new VideoFrame(oc,{timestamp:Math.round(f*1e6/FPS),duration:Math.round(1e6/FPS)});venc.encode(vf,{keyFrame:f%120===0});vf.close();
+  if(tv>=5&&tv<47){let k=-1;for(let i=0;i<VCAPS.length;i++)if(tv>=VCAPS[i][0])k=i;
+   if(k>=0){const st=VCAPS[k][0],en=(k+1<VCAPS.length?VCAPS[k+1][0]:47)-0.2,dur=Math.min(4.2,en-st),dt=tv-st;const a=Math.min(1,dt/0.6)*Math.min(1,Math.max(0,(dur-dt)/0.6));const C=FILM_CAPS[VCAPS[k][1]];txt(C[1],Hv*0.84,34,a*0.9,300,6);txt(C[2],Hv*0.84+44,22,a*0.7,300,3)}}
+  if(tv>=57){const a=Math.min(1,(tv-57)/0.6)*Math.min(1,(DUR-tv)/1);txt('卡冈图雅 · GARGANTUA',Hv*0.45,52,a,200,12);txt('Made with Claude  ·  '+REPO_URL,Hv*0.45+60,24,a*0.75,300,3)}
+  const vf=new VideoFrame(oc,{timestamp:Math.round((f-F0)*1e6/FPS),duration:Math.round(1e6/FPS)});venc.encode(vf,{keyFrame:(f-F0)%(FPS*2)===0});vf.close();
   if(f%15===0){gl.finish();while(venc.encodeQueueSize>6)await new Promise(r=>setTimeout(r,5));await new Promise(r=>setTimeout(r,0));
-   const pr=(f+1)/N, el2=(performance.now()-t0r)/1000, left=el2/pr*(1-pr);bar.style.transform='scaleX('+pr+')';
+   const pr=(f+1-F0)/(N-F0), el2=(performance.now()-t0r)/1000, left=el2/pr*(1-pr);bar.style.transform='scaleX('+pr+')';
    $('fps').textContent=T('录制中')+' '+Math.round(pr*100)+'% · '+T('剩余约')+' '+Math.ceil(left/60)+' '+T('分钟')}}
  await venc.flush();
  if(acfg){const aenc=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>console.error(e)});aenc.configure(acfg);
@@ -611,9 +615,10 @@ $('film').onclick=async()=>{if(REC)return;
   await aenc.flush()}
  mux.finalize();saveBlob(new Blob([target.buffer],{type:'video/mp4'}),'gargantua-film.mp4');
  restore();toast(T('视频已保存'))}catch(e){console.error(e);restore();toast(T('录制出错了')+': '+(e&&e.message||e))}};
-if(window.self!==window.top){$('wall').style.display='none';$('film').style.display='none'}
+$('filmq').onclick=()=>{FILMQ=FILMQ==='hq'?'fast':'hq';$('filmq').textContent='录制画质：'+(FILMQ==='hq'?'高':'快速')};
+if(window.self!==window.top){$('wall').style.display='none';$('film').style.display='none';$('filmq').style.display='none'}
 
-const I18N={"卡冈图雅": "Gargantua", "史瓦西黑洞 · 实时光线追踪": "Schwarzschild black hole · real-time ray tracing", "拖动环绕 · 滚轮或双指缩放": "Drag to orbit · scroll or pinch to zoom", "参数": "Controls", "深渊": "Abyss", "电影": "Cinema", "真实": "Real", "霓虹": "Neon", "冰蓝": "Ice", "随机一个": "Randomize", "全部复位": "Reset all", "分享链接": "Share link", "复制参数码": "Copy code", "导入": "Import", "粘贴参数码或分享链接": "Paste a code or share link", "颜色": "Color", "冷寂感": "Coldness", "盘色相": "Disk hue", "星云色相": "Nebula hue", "着色浓度": "Tint", "渐变速度": "Gradient speed", "饱和度": "Saturation", "黑洞与吸积盘": "Black hole & disk", "吸积盘亮度": "Disk brightness", "丝缕细度": "Filament detail", "盘厚度": "Disk thickness", "引力扭曲": "Lensing", "漩涡": "Spiral", "多普勒": "Doppler", "转速": "Spin speed", "环境": "Environment", "星云": "Nebula", "尘埃漩涡": "Dust vortex", "星星": "Stars", "黑洞暗区": "Dark halo", "辉光": "Bloom", "事件": "Events", "召唤一颗恒星": "Summon a star", "镜头": "Camera", "视野": "Field of view", "自动环绕": "Auto orbit", "颗粒暗角": "Grain & vignette", "画面倾斜": "Roll", "高清渲染一帧": "Render HD frame", "保存图片": "Save image", "复位视角": "Reset view", "旋转：": "Spin: ", "时空网格：": "Grid: ", "循环：": "Cycle: ", "字幕：": "Captions: ", "渐变：": "Gradient: ", "拖动：": "Drag: ", "声音：": "Sound: ", "开": "on", "关": "off", "顺时针": "clockwise", "逆时针": "counter-clockwise", "整体流转": "cycle", "环形渐变": "ring", "移动黑洞": "move hole", "转视角": "orbit", "高清帧 · 点画面继续": "HD frame · tap to continue", "复制被拦截了，请手动复制下面的内容": "Copy was blocked — please copy the text below", "请手动复制下面的内容": "Please copy the text below", "已全部复位": "Everything reset", "随机生成了一个黑洞": "A new random black hole", "黑洞回到中心": "Black hole recentered", "链接已复制，发给别人就能看到同一个黑洞": "Link copied — anyone who opens it sees this black hole", "参数码已复制，别人粘贴到“导入”框就能还原": "Code copied — paste it into Import to restore this look", "没识别到参数，检查一下粘贴的内容": "No settings found — check what you pasted", "一颗恒星正在靠近…": "A star drifts closer…", "它的光被黑洞弯成了一圈光环": "Its light bends into a ring around the hole", "恒星被撕碎，物质涌入吸积盘": "The star is torn apart; its matter floods the disk", "吸积盘被点燃": "The disk ignites", "光的回声在尘埃中扩散": "An echo of light spreads through the dust", "冲击波掠过之处，新的恒星诞生": "Where the shock passes, new stars are born", "远方，一颗恒星走到了尽头": "Far away, a star reaches its end", "一切归于死寂": "Silence returns", "你的浏览器不支持 WebGL2，无法运行光线追踪。请换用新版 Chrome、Edge 或 Safari。": "Your browser doesn't support WebGL2, which this ray tracer needs. Try a recent Chrome, Edge or Safari.", "实时光线追踪的黑洞，拖动可以环绕观察": "A real-time ray-traced black hole; drag to orbit", "导入参数码": "Import code", "数值": "Value", "风格预设": "Style presets", "语言：中文": "Language: 中文", "4K 壁纸": "4K wallpaper", "录制宣传片": "Record film", "正在渲染 4K 壁纸，请稍等…": "Rendering a 4K wallpaper…", "4K 壁纸已保存": "4K wallpaper saved", "这个浏览器不支持录制，请用新版 Chrome 或 Edge": "Recording needs a recent Chrome or Edge", "录制组件加载失败": "Could not load the recorder", "录制中": "Recording", "剩余约": "about", "分钟": "min left", "视频已保存": "Video saved", "流转": "Cycle", "环形": "Ring"};
+const I18N={"卡冈图雅": "Gargantua", "史瓦西黑洞 · 实时光线追踪": "Schwarzschild black hole · real-time ray tracing", "拖动环绕 · 滚轮或双指缩放": "Drag to orbit · scroll or pinch to zoom", "参数": "Controls", "深渊": "Abyss", "电影": "Cinema", "真实": "Real", "霓虹": "Neon", "冰蓝": "Ice", "随机一个": "Randomize", "全部复位": "Reset all", "分享链接": "Share link", "复制参数码": "Copy code", "导入": "Import", "粘贴参数码或分享链接": "Paste a code or share link", "颜色": "Color", "冷寂感": "Coldness", "盘色相": "Disk hue", "星云色相": "Nebula hue", "着色浓度": "Tint", "渐变速度": "Gradient speed", "饱和度": "Saturation", "黑洞与吸积盘": "Black hole & disk", "吸积盘亮度": "Disk brightness", "丝缕细度": "Filament detail", "盘厚度": "Disk thickness", "引力扭曲": "Lensing", "漩涡": "Spiral", "多普勒": "Doppler", "转速": "Spin speed", "环境": "Environment", "星云": "Nebula", "尘埃漩涡": "Dust vortex", "星星": "Stars", "黑洞暗区": "Dark halo", "辉光": "Bloom", "事件": "Events", "召唤一颗恒星": "Summon a star", "镜头": "Camera", "视野": "Field of view", "自动环绕": "Auto orbit", "颗粒暗角": "Grain & vignette", "画面倾斜": "Roll", "高清渲染一帧": "Render HD frame", "保存图片": "Save image", "复位视角": "Reset view", "旋转：": "Spin: ", "时空网格：": "Grid: ", "循环：": "Cycle: ", "字幕：": "Captions: ", "渐变：": "Gradient: ", "拖动：": "Drag: ", "声音：": "Sound: ", "开": "on", "关": "off", "顺时针": "clockwise", "逆时针": "counter-clockwise", "整体流转": "cycle", "环形渐变": "ring", "移动黑洞": "move hole", "转视角": "orbit", "高清帧 · 点画面继续": "HD frame · tap to continue", "复制被拦截了，请手动复制下面的内容": "Copy was blocked — please copy the text below", "请手动复制下面的内容": "Please copy the text below", "已全部复位": "Everything reset", "随机生成了一个黑洞": "A new random black hole", "黑洞回到中心": "Black hole recentered", "链接已复制，发给别人就能看到同一个黑洞": "Link copied — anyone who opens it sees this black hole", "参数码已复制，别人粘贴到“导入”框就能还原": "Code copied — paste it into Import to restore this look", "没识别到参数，检查一下粘贴的内容": "No settings found — check what you pasted", "一颗恒星正在靠近…": "A star drifts closer…", "它的光被黑洞弯成了一圈光环": "Its light bends into a ring around the hole", "恒星被撕碎，物质涌入吸积盘": "The star is torn apart; its matter floods the disk", "吸积盘被点燃": "The disk ignites", "光的回声在尘埃中扩散": "An echo of light spreads through the dust", "冲击波掠过之处，新的恒星诞生": "Where the shock passes, new stars are born", "远方，一颗恒星走到了尽头": "Far away, a star reaches its end", "一切归于死寂": "Silence returns", "你的浏览器不支持 WebGL2，无法运行光线追踪。请换用新版 Chrome、Edge 或 Safari。": "Your browser doesn't support WebGL2, which this ray tracer needs. Try a recent Chrome, Edge or Safari.", "实时光线追踪的黑洞，拖动可以环绕观察": "A real-time ray-traced black hole; drag to orbit", "导入参数码": "Import code", "数值": "Value", "风格预设": "Style presets", "语言：中文": "Language: 中文", "4K 壁纸": "4K wallpaper", "录制宣传片": "Record film", "正在渲染 4K 壁纸，请稍等…": "Rendering a 4K wallpaper…", "4K 壁纸已保存": "4K wallpaper saved", "这个浏览器不支持录制，请用新版 Chrome 或 Edge": "Recording needs a recent Chrome or Edge", "录制组件加载失败": "Could not load the recorder", "录制中": "Recording", "剩余约": "about", "分钟": "min left", "视频已保存": "Video saved", "流转": "Cycle", "环形": "Ring", "录制画质：": "Film quality: ", "高": "high", "快速": "fast", "录制出错了": "Recording failed"};
 let LANG='zh';try{const sv=localStorage.getItem('bh_lang');LANG=sv||((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en')}catch(e){LANG=(navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en'}
 const ZH=new WeakMap();
 function T(x){if(LANG!=='en'||!x)return x;const m=x.match(/^已导入 (\d+) 项$/);if(m)return 'Imported '+m[1]+' settings';if(I18N[x])return I18N[x];const i=x.indexOf('：');if(i>0){const a=x.slice(0,i+1),b=x.slice(i+1);if(I18N[a])return I18N[a]+(I18N[b]||b)}return x}

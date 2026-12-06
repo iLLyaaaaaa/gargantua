@@ -28,7 +28,7 @@ A Schwarzschild black hole, ray-traced in real time in your browser.
 - **两分钟的宇宙循环**：一颗恒星靠近 → 被弯成爱因斯坦环 → 被撕碎，吸积盘涨潮、点燃 → 光的回声 → 新恒星诞生 → 归于死寂。也可以随时“召唤一颗恒星”
 - **时间膨胀**：离黑洞越近，外面的星空闪得越快、越偏蓝
 - **随机、分享、导入**：一键随机一个黑洞；“复制参数码”发给别人，粘贴到“导入”就能还原
-- **4K 壁纸**和**录制宣传片**（1080p 60 帧 mp4，带声音），都用你自己的显卡渲染
+- **4K 壁纸**和**一分钟宣传片**（mp4 带声音，高质量 1080p60 或快速 1080p30），都用你自己的显卡渲染
 - 中文 / English 自动切换
 
 ### 运行
@@ -59,7 +59,7 @@ A single HTML file that traces light through a black hole's gravity, pixel by pi
 - **A two-minute cosmic cycle**: a star drifts in → bends into an Einstein ring → is torn apart, the disk swells and ignites → an echo of light spreads → new stars are born → silence. Or *summon a star* any time
 - **Time dilation**: the closer you get, the faster and bluer the outside sky flickers
 - **Randomize, share, import**: copy a settings code, send it, paste it into *Import* to restore the same black hole
-- **4K wallpapers** and a **film recorder** (1080p60 mp4 with sound), rendered on your own GPU
+- **4K wallpapers** and a **one-minute film** (mp4 with sound; high quality 1080p60 or fast 1080p30), rendered on your own GPU
 - Chinese / English, chosen from your browser language
 
 ### Run it
