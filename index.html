@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>卡冈图雅</title>
+<style>
+/* VOICE: 安静、宏大的深空凝视，界面退到最后
+   IDEA: 天文台的观测画面——全屏是实时光线追踪的黑洞，仪表只是边角的细字
+   PICTURE: 整个画面就是黑洞本身，吸积盘的光由广义相对论光线弯曲算出
+   COLOUR+TYPE: 深蓝青夜空 #050b14，奶油金光 #f3d9b8，细字 Noto Sans SC 300
+   LAYOUT: 全屏画布；左上角标题，右下角可收起的参数面板 */
+:root{color-scheme:dark;--bg:#050b14;--ink:#eef2f7;--mute:#8a9bb0;--gold:#f3d9b8;--line:#ffffff1f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans SC",system-ui,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#c:active{cursor:grabbing}
+.title{position:fixed;left:max(20px,env(safe-area-inset-left));top:18px;pointer-events:none;text-shadow:0 1px 8px #000}
+.title h1{margin:0;font-weight:300;font-size:clamp(22px,3vw,32px);letter-spacing:.08em;color:var(--gold)}
+.title p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.hint{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);color:var(--mute);font-size:13px;pointer-events:none;transition:opacity 1.2s}
+.panel{position:fixed;right:16px;bottom:16px;width:min(300px,calc(100vw - 32px));background:#08101cd9;border:1px solid var(--line);border-radius:14px;padding:12px 14px;backdrop-filter:blur(8px)}
+.panel summary{cursor:pointer;color:var(--gold);font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:32px}
+.panel summary::after{content:"＋";color:var(--mute)}
+.panel[open] summary::after{content:"－"}
+.row{display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.2em;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--mute)}
+.num{width:100%;text-align:right;color:var(--ink);font:12px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;background:#ffffff0a;border:1px solid var(--line);border-radius:6px;padding:5px 4px;-moz-appearance:textfield}
+.num::-webkit-inner-spin-button{display:none}
+.num:focus{outline:1px solid var(--gold)}
+input[type=range]{width:100%;accent-color:#f3d9b8;height:28px}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.btns button{flex:1 1 40%;min-height:40px;border-radius:10px;border:1px solid var(--line);background:#ffffff0d;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.btns button:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.fps{position:fixed;right:16px;top:18px;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;pointer-events:none}
+.title,.fps,.panel{transition:opacity 1.5s}
+body.calm .title,body.calm .fps,body.calm .panel{opacity:0}
+body.calm .panel:hover,body.calm .panel:focus-within{opacity:1}
+body.abyss .title h1{color:#c9ced6}
+body.abyss input[type=range]{accent-color:#c9ced6}
+.scroll{max-height:min(70vh,560px);overflow:auto;padding-right:4px;margin-top:6px}
+.grp{border-top:1px solid var(--line);margin-top:10px;padding-top:4px}
+.grp summary{cursor:pointer;color:var(--ink);font-size:13px;min-height:30px;display:flex;align-items:center;justify-content:space-between;list-style:none}
+.grp summary::after{content:"＋";color:var(--mute)}
+.grp[open] summary::after{content:"－"}
+.presets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:4px}
+.presets button{min-height:36px;border-radius:9px;border:1px solid var(--line);background:#ffffff0d;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.presets button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.sharebox{width:100%;margin-top:8px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#0006;color:var(--ink);font:12px ui-monospace,monospace}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);color:var(--ink);font-size:13px;background:#08101ccc;border:1px solid var(--line);border-radius:10px;padding:6px 12px;opacity:0;transition:opacity .4s;pointer-events:none}
+.toast.on{opacity:1}
+.recbar{position:fixed;inset:auto 0 0 0;height:4px;background:var(--gold);transform-origin:left;transform:scaleX(0);display:none}
+body.en .row{grid-template-columns:7.4em minmax(0,1fr) 4.2em}
+body.en .presets button{font-size:12px;padding:0 2px}
+body.en .cap{letter-spacing:.05em;white-space:normal;width:min(90vw,640px);text-align:center}
+.cap{position:fixed;left:50%;top:max(13%,96px);transform:translateX(-50%);color:#c9d2de;font-size:clamp(14px,1.6vw,18px);font-weight:300;letter-spacing:.18em;text-shadow:0 1px 10px #000;opacity:0;transition:opacity 1.6s;pointer-events:none;white-space:nowrap}
+.cap.on{opacity:.85}
+.imp{display:flex;gap:8px;margin-top:8px}.imp input{flex:1;padding:8px;border-radius:9px;border:1px solid var(--line);background:#0006;color:var(--ink);font:12px ui-monospace,monospace}
+.imp button{min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#ffffff0d;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+#c.move{cursor:move}
+.err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+</style>
+<canvas id="c" aria-label="实时光线追踪的黑洞，拖动可以环绕观察"></canvas>
+<div class="title"><h1>卡冈图雅</h1><p>史瓦西黑洞 · 实时光线追踪</p></div>
+<div class="fps" id="fps"></div>
+<div class="hint" id="hint">拖动环绕 · 滚轮或双指缩放</div>
+<details class="panel" id="panel">
+  <summary>参数</summary>
+  <div class="scroll">
+  <div class="presets" role="group" aria-label="风格预设"><button data-p="abyss">深渊</button><button data-p="cine">电影</button><button data-p="real">真实</button><button data-p="neon">霓虹</button><button data-p="ice">冰蓝</button></div>
+  <div class="btns"><button id="rnd">随机一个</button><button id="resetall">全部复位</button></div>
+  <div class="btns"><button id="share">分享链接</button><button id="export">复制参数码</button></div>
+  <div class="imp"><input id="impbox" placeholder="粘贴参数码或分享链接" aria-label="导入参数码"><button id="import">导入</button></div>
+  <input id="sharebox" class="sharebox" readonly aria-label="分享链接" hidden>
+  <details class="grp" open><summary>颜色</summary>
+    <div class="row"><span>冷寂感</span><input type="range" id="mood" min="0" max="1" step="0.01" value="1"><input type="number" class="num" id="mood_o" min="0" max="1" step="0.01" aria-label="数值"></div>
+    <div class="row"><span>盘色相</span><input type="range" id="hueHi" min="0" max="360" step="1" value="210"><input type="number" class="num" id="hueHi_o" min="0" max="360" step="1" aria-label="数值"></div>
+    <div class="row"><span>星云色相</span><input type="range" id="hueLo" min="0" max="360" step="1" value="215"><input type="number" class="num" id="hueLo_o" min="0" max="360" step="1" aria-label="数值"></div>
+    <div class="row"><span>着色浓度</span><input type="range" id="tint" min="0" max="1" step="0.01" value="0.15"><input type="number" class="num" id="tint_o" min="0" max="1" step="0.01" aria-label="数值"></div>
+    <div class="btns"><button id="gmode">渐变：关</button></div>
+    <div class="row"><span>渐变速度</span><input type="range" id="gspeed" min="0" max="1" step="0.01" value="0.3"><input type="number" class="num" id="gspeed_o" min="0" max="1" step="0.01" aria-label="数值"></div>
+    <div class="row"><span>饱和度</span><input type="range" id="sat" min="0" max="1.6" step="0.01" value="1"><input type="number" class="num" id="sat_o" min="0" max="1.6" step="0.01" aria-label="数值"></div>
+  </details>
+  <details class="grp"><summary>黑洞与吸积盘</summary>
+    <div class="row"><span>吸积盘亮度</span><input type="range" id="bright" min="0.2" max="3" step="0.05" value="1.2"><input type="number" class="num" id="bright_o" min="0.2" max="3" step="0.05" aria-label="数值"></div>
+    <div class="row"><span>丝缕细度</span><input type="range" id="detail" min="4" max="40" step="0.5" value="16"><input type="number" class="num" id="detail_o" min="4" max="40" step="0.5" aria-label="数值"></div>
+    <div class="row"><span>盘厚度</span><input type="range" id="thick" min="0.2" max="2.5" step="0.05" value="0.85"><input type="number" class="num" id="thick_o" min="0.2" max="2.5" step="0.05" aria-label="数值"></div>
+    <div class="row"><span>引力扭曲</span><input type="range" id="warp" min="0.7" max="2.2" step="0.01" value="1.4"><input type="number" class="num" id="warp_o" min="0.7" max="2.2" step="0.01" aria-label="数值"></div>
+    <div class="row"><span>漩涡</span><input type="range" id="spiral" min="0" max="4" step="0.05" value="1.6"><input type="number" class="num" id="spiral_o" min="0" max="4" step="0.05" aria-label="数值"></div>
+    <div class="row"><span>多普勒</span><input type="range" id="doppler" min="0" max="1" step="0.01" value="0.38"><input type="number" class="num" id="doppler_o" min="0" max="1" step="0.01" aria-label="数值"></div>
+    <div class="row"><span>转速</span><input type="range" id="speed" min="0" max="3" step="0.05" value="1"><input type="number" class="num" id="speed_o" min="0" max="3" step="0.05" aria-label="数值"></div>
+    <div class="btns"><button id="dir">旋转：逆时针</button><button id="grid" aria-pressed="false">时空网格：关</button></div>
+  </details>
+  <details class="grp"><summary>环境</summary>
+    <div class="row"><span>星云</span><input type="range" id="neb" min="0" max="2" step="0.05" value="1"><input type="number" class="num" id="neb_o" min="0" max="2" step="0.05" aria-label="数值"></div>
+    <div class="row"><span>尘埃漩涡</span><input type="range" id="dust" min="0" max="2" step="0.05" value="1"><input type="number" class="num" id="dust_o" min="0" max="2" step="0.05" aria-label="数值"></div>
+    <div class="row"><span>星星</span><input type="range" id="stars" min="0" max="2" step="0.05" value="1"><input type="number" class="num" id="stars_o" min="0" max="2" step="0.05" aria-label="数值"></div>
+    <div class="row"><span>黑洞暗区</span><input type="range" id="moat" min="0" max="1" step="0.01" value="1"><input type="number" class="num" id="moat_o" min="0" max="1" step="0.01" aria-label="数值"></div>
+    <div class="row"><span>辉光</span><input type="range" id="bloom" min="0" max="2" step="0.05" value="0.95"><input type="number" class="num" id="bloom_o" min="0" max="2" step="0.05" aria-label="数值"></div>
+  </details>
+  <details class="grp"><summary>事件</summary>
+    <div class="btns"><button id="summon">召唤一颗恒星</button><button id="evon" aria-pressed="true">循环：开</button><button id="capon" aria-pressed="true">字幕：开</button></div>
+  </details>
+  <details class="grp"><summary>镜头</summary>
+    <div class="row"><span>视野</span><input type="range" id="fov" min="10" max="35" step="0.5" value="19"><input type="number" class="num" id="fov_o" min="10" max="35" step="0.5" aria-label="数值"></div>
+    <div class="row"><span>自动环绕</span><input type="range" id="orbit" min="0" max="0.08" step="0.002" value="0.012"><input type="number" class="num" id="orbit_o" min="0" max="0.08" step="0.002" aria-label="数值"></div>
+    <div class="row"><span>颗粒暗角</span><input type="range" id="grain" min="0" max="2" step="0.05" value="1"><input type="number" class="num" id="grain_o" min="0" max="2" step="0.05" aria-label="数值"></div>
+    <div class="row"><span>画面倾斜</span><input type="range" id="roll" min="-30" max="30" step="1" value="-11"><input type="number" class="num" id="roll_o" min="-30" max="30" step="1" aria-label="数值"></div>
+  </details>
+  <div class="btns"><button id="movem" aria-pressed="false">拖动：转视角</button><button id="snd" aria-pressed="false">声音：关</button><button id="hd">高清渲染一帧</button><button id="save">保存图片</button><button id="reset">复位视角</button><button id="lang">语言：中文</button><button id="wall">4K 壁纸</button><button id="film">录制宣传片</button></div>
+  </div>
+</details>
+<div class="toast" id="toast" role="status"></div>
+<div class="cap" id="cap" aria-live="polite"></div>
+<div class="recbar" id="recbar"></div>
+<div class="err" id="err">你的浏览器不支持 WebGL2，无法运行光线追踪。请换用新版 Chrome、Edge 或 Safari。</div>
+
+<script id="fs-scene" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+uniform vec2 uRes; uniform float uTime; uniform vec3 uCam; uniform vec3 uF; uniform vec3 uR; uniform vec3 uU; uniform float uTan;
+uniform float uBright,uDetail,uThick,uDoppler,uSpeed,uWarp,uSpiral,uMood,uGrid,uSpin,uDir; uniform int uSteps; uniform float uStepK; uniform vec2 uJit;
+uniform float uNeb,uDust,uStarD,uMoat,uRing,uRingHue,uStarR; uniform float uTideR,uTideI,uFlareR,uEchoR,uOut,uBlue,uFlare,uEchoI,uShockA,uCyc,uCycT,uStarI,uSNAge1,uSNAge0,uEv;
+uniform vec3 uStarP,uSN1,uSN0;
+out vec4 o;
+const float RIN=3.0, ROUT=15.0;
+float hash(vec3 p){p=fract(p*0.3183099+0.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.0-2.0*f);
+ return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+vec3 blackbody(float T){
+  float t=T/100.0; vec3 c;
+  c.r=t<=66.0?1.0:clamp(1.292936*pow(t-60.0,-0.1332047),0.0,1.0);
+  c.g=t<=66.0?clamp(0.390082*log(t)-0.631841,0.0,1.0):clamp(1.129891*pow(t-60.0,-0.0755148),0.0,1.0);
+  c.b=t>=66.0?1.0:(t<=19.0?0.0:clamp(0.543207*log(t-10.0)-1.196254,0.0,1.0));
+  return pow(c,vec3(2.2));
+}
+float fbm(vec3 p){float a=0.5,s=0.0;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
+float gFoot=0.0;
+float fbmL(vec3 p,float f){
+  float k=f*max(gFoot,1e-5); float oc=clamp(log2(0.8/k),3.0,5.0);
+  float a=0.5,s=0.0,norm=0.0;
+  for(int i=0;i<5;i++){float w=clamp(oc-float(i),0.0,1.0); s+=a*w*noise(p); norm+=a*(1.0-w)*0.5; p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}
+  return s+norm;
+}
+float streaks(float r,float phi,float y,float t){
+  float ph=phi-uSpin*t*uSpeed*1.3*pow(r/RIN,-0.8)+uSpiral*log(r);
+  vec2 cs=vec2(cos(ph),sin(ph));
+  float a=fbmL(vec3(r*uDetail*0.55,cs*1.1)+vec3(0.0,y*1.5,0.0),uDetail*0.55);
+  float cl=fbmL(vec3(r*1.6,cs*2.2)+vec3(3.1,y*1.2,7.7),1.6);
+  float b=fbmL(vec3(r*uDetail*1.8,cs*3.2)+vec3(5.2,y*3.0,1.3),uDetail*1.8);
+  float clump=smoothstep(0.3,0.7,cl);
+  return a*a*(0.3+1.8*clump)*(0.25+1.6*b*b);
+}
+float DUST=0.0;
+float diskDens(vec3 p,out float r){
+  r=length(p.xz); if(r<2.05||r>ROUT) return 0.0;
+  float h=(0.035+0.03*(r-RIN))*uThick;
+  float v=exp(-(p.y*p.y)/(h*h)); if(v<0.003) return 0.0;
+  float env=smoothstep(RIN-0.6,RIN+2.4,r)*(1.0-smoothstep(ROUT*0.35,ROUT,r));
+  float inner=smoothstep(2.05,2.9,r)*(1.0-smoothstep(RIN-0.2,RIN+1.6,r));
+  float phi=atan(p.z,p.x);
+  float P=24.0, t1=fract(uTime/P), t2=fract(uTime/P+0.5), w=abs(1.0-2.0*t1);
+  float s=0.0; for(int j=0;j<2+min(uSteps,0);j++){float tj=j==0?t1*P:t2*P+7.0; float wj=j==0?1.0-w:w; s+=wj*streaks(r,phi,p.y/h,tj);}
+  float php=phi-uSpin*uTime*uSpeed*0.05; DUST=fbmL(vec3(r*uDetail*1.0,cos(php+uSpiral*log(r))*1.5,sin(php+uSpiral*log(r))*1.5)+vec3(9.1,p.y/h*0.8,4.4),uDetail*1.0);
+  float fl=0.0; if(inner>0.0){ float rs=r+2.0*log(max(r*0.5-1.0,1e-4)); float z=sqrt(clamp(1.0-2.05/r,0.0,1.0));
+    float pp=phi-uSpin*0.35*uTime*uSpeed+uSpiral*3.5*log(r);
+    fl=inner*pow(fbm(vec3(rs*2.6+uTime*uSpeed*1.1,cos(pp)*1.5,sin(pp)*1.5)),3.0)*6.0*(0.3+0.7*z);}
+  float hs=0.0;
+  for(int k=0;k<3;k++){
+    float rk=RIN+0.7+1.1*float(k); float wk=uSpeed*1.3*pow(rk/RIN,-0.8);
+    float ck=float(k)*2.4+uSpin*wk*uTime;
+    float dp=mod(phi-ck+3.14159,6.28318)-3.14159;
+    hs+=exp(-pow(dp*rk/1.3,2.0)-pow((r-rk)/0.4,2.0))*(k==1?1.6:1.0);
+  }
+  float tide=uTideI*exp(-pow((r-uTideR)/2.6,2.0))*4.0*pow(max(r/RIN,1.0),1.1);
+  return (env*s*4.5*(1.0+tide)+fl+hs*3.2)*v;
+}
+float fbm3(vec3 p){float a=0.5,s=0.0;for(int i=0;i<3;i++){s+=a*noise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
+float vortexDens(vec3 p){
+  float r=length(p.xz); if(r<3.5||r>80.0) return 0.0;
+  float h=0.2+0.028*r; float v=exp(-(p.y*p.y)/(h*h)); if(v<0.02) return 0.0;
+  float phi=atan(p.z,p.x); float lr=log(r);
+  float ph=phi-uSpin*(uTime*uSpeed*0.18+2.4*lr);
+  float L=lr*4.0+uTime*uSpeed*0.45;
+  float n=fbm3(vec3(L,cos(ph)*1.7,sin(ph)*1.7)+vec3(0.0,p.y/h*0.7,0.0));
+  float arm=pow(0.5+0.5*sin(ph*2.0+n*2.5),5.0);
+  float env=smoothstep(8.0,16.0,r)*(1.0-smoothstep(35.0,75.0,r));
+  float near=smoothstep(2.0,8.0,length(p-uCam));
+  return env*v*near*n*n*(0.08+2.2*arm)*0.05;
+}
+vec3 nebula(vec3 d){
+  float bd=d.y*1.15;
+  float band=exp(-bd*bd*9.0);
+  float n=fbm(d*3.2+vec3(1.3,2.1,0.4)); float n2=fbm(d*9.0+vec3(4.0,1.0,7.0));
+  float dens=band*smoothstep(0.32,0.78,n)*(0.35+0.9*n2);
+  dens*=1.0-0.85*smoothstep(0.5,0.72,fbm(d*16.0+vec3(2.0)));
+  vec3 c=mix(vec3(0.22,0.42,0.95),vec3(1.0,0.55,0.42),smoothstep(0.35,0.7,n2));
+  return c*dens*0.13+vec3(0.004,0.009,0.018)*band;
+}
+vec3 rotA(vec3 v,vec3 k,float a){float c=cos(a),sn=sin(a);return v*c+cross(k,v)*sn+k*dot(k,v)*(1.0-c);}
+vec3 hazeAt(vec3 d,vec3 A){
+  vec3 nb=nebula(d); float nl=dot(nb,vec3(0.2126,0.7152,0.0722));
+  vec3 col=mix(nb,vec3(nl)*vec3(0.85,0.92,1.0)*4.5,uMood);
+  float hz=fbm(d*2.2+vec3(7.0,3.0,1.0)); float hz2=fbm(d*6.5+vec3(1.0,8.0,2.0));
+  vec3 e1=normalize(abs(A.y)<0.95?cross(A,vec3(0,1,0)):cross(A,vec3(1,0,0))); vec3 e2=cross(A,e1);
+  float cl=dot(d,-A);
+  float md=fbm(vec3(dot(d,e1)*3.2,dot(d,e2)*3.2,cl*1.5+1.7));
+  float pat=0.25+1.6*smoothstep(0.3,0.75,md);
+  col*=mix(1.0,pat,uMood*0.9+0.1);
+  col+=uMood*vec3(0.82,0.9,1.0)*(0.011+0.055*hz*hz*(0.6+0.8*hz2))*pat;
+  return col;
+}
+vec3 gNew=vec3(0.0);
+vec3 stars(vec3 d0){
+  vec3 A=normalize(uCam); const vec3 Y=vec3(0.0,1.0,0.0);
+  float fl=1.0-smoothstep(0.08,0.75,abs(d0.y));
+  float w=uSpin*0.12*uSpeed*(0.15+0.85*fl);
+  float P=28.0, t1=fract(uOut/P), t2=fract(uOut/P+0.5), wt=abs(1.0-2.0*t1);
+  vec3 col=mix(vec3(0.0015,0.004,0.009),vec3(0.0004,0.0006,0.001),uMood);
+  col+=uNeb*mix(hazeAt(rotA(d0,Y,w*t1*P),Y),hazeAt(rotA(d0,Y,w*t2*P+0.9),Y),wt);
+  vec3 d=rotA(d0,Y,uSpin*0.02*uSpeed*uOut);
+  float bandw=exp(-pow(d.y*1.15,2.0)*9.0);
+  for(int k=0;k<3;k++){
+    float sc=k==0?140.0:(k==1?320.0:720.0); vec3 q=d*sc; vec3 id=floor(q); float hv=hash(id+float(k)*13.1);
+    float thr=(k<2?(0.992+0.004*uMood-0.006*(1.0-uMood)*bandw):(0.985-0.05*bandw))-0.004*(uStarD-1.0);
+    if(hv>thr){vec3 c=id+0.5+0.35*(vec3(hash(id+1.3),hash(id+2.7),hash(id+4.1))-0.5);
+      float dd=length(q-c); float b=k<2?pow(hash(id+9.9),14.0)*(k==0?40.0:6.0)+0.15:(0.05+0.12*hash(id+3.3))*(1.0+2.5*uMood);
+      b*=min(uStarD,1.5); b*=k<2?0.7+0.3*sin(uOut*(1.8+3.5*hash(id+7.7))+hash(id+8.8)*6.283):1.0; col+=b*exp(-dd*dd*(k==0?420.0:(k==1?260.0:180.0)))*blackbody(mix(3200.0,14000.0,pow(hash(id+5.5),1.6)));}
+  }
+  { vec3 H=-A; float ang=acos(clamp(dot(d0,H),-1.0,1.0));
+    for(int L=0;L<2;L++){
+      float cy=uCyc-float(L); vec3 q=d*90.0; vec3 id=floor(q); float hv=hash(id+cy*31.7+77.0);
+      if(hv>0.975-0.035*bandw){
+        vec3 c=id+0.5+0.3*(vec3(hash(id+1.1+cy),hash(id+2.2+cy),hash(id+3.3+cy))-0.5);
+        float ca=acos(clamp(dot(normalize(c),H),-1.0,1.0));
+        float lag=(L==0?uShockA:3.0)-ca-0.1*hash(id+4.4+cy);
+        float g=clamp(lag/0.1,0.0,1.0); float fla=exp(-pow(lag/0.035-1.0,2.0));
+        float amp=L==0?mix(1.0,0.45,smoothstep(100.0,120.0,uCycT)):0.45*(1.0-smoothstep(10.0,115.0,uCycT));
+        float dd=length(q-c);
+        gNew+=amp*(g*(0.75+0.25*sin(uOut*(1.2+2.0*hash(id+6.6))))+fla*4.0)*exp(-dd*dd*110.0)*blackbody(mix(11000.0,24000.0,hash(id+5.5+cy)))*3.5;
+      }
+    }
+    for(int k=0;k<2;k++){ vec3 sd=k==0?uSN1:uSN0; float age=k==0?uSNAge1:uSNAge0;
+      if(age>0.0){ float a=acos(clamp(dot(d,sd),-1.0,1.0));
+        if(a<0.4){ float Lm=exp(-age/5.0)*(1.0-exp(-age*2.5))*70.0+0.5*exp(-age/35.0);
+          gNew+=Lm*exp(-a*a/(0.0022*0.0022))*vec3(0.9,0.93,1.0);
+          float rr=0.008+0.0022*age; float sh=exp(-pow((a-rr)/(0.003+0.0009*age),2.0))*exp(-age/55.0);
+          gNew+=sh*(0.3+fbm3(d*70.0+sd*13.0))*0.07*mix(vec3(0.5,0.75,1.0),vec3(0.8,0.88,1.0),uMood); } } }
+  }
+  col*=mix(vec3(1.0),vec3(0.72,0.9,1.4),uBlue)*(1.0+0.6*uBlue);
+  if(uGrid>0.0){
+    float th=atan(d.z,d.x)/6.2831853*36.0, ph=asin(clamp(d.y,-1.0,1.0))/3.1415927*18.0;
+    vec2 g=vec2(th,ph); vec2 fw=max(fwidth(g),vec2(1e-4));
+    vec2 l=1.0-smoothstep(vec2(0.0),fw*1.2,abs(fract(g)-0.5)*2.0*0.5);
+    float gl=max(l.x,l.y)*min(1.0,0.03/max(fw.x,fw.y));
+    col+=uGrid*gl*mix(vec3(0.25,0.4,0.7),vec3(0.55,0.6,0.68),uMood)*0.35;
+  }
+  return col;
+}
+float evDist(vec3 p){ return length(p-uStarP)-2.4*uStarR; }
+vec3 evEmit(vec3 p){ float d2=dot(p-uStarP,p-uStarP);
+  return uStarI*(exp(-d2/(uStarR*uStarR))*15.0*0.374/uStarR)*mix(vec3(0.85,0.92,1.0),vec3(1.0),uMood); }
+void main(){
+  vec2 uv=((gl_FragCoord.xy+uJit)*2.0-uRes)/uRes.y;
+  vec3 rd=normalize(uF+(uv.x*uR+uv.y*uU)*uTan);
+  float cdist=length(uCam); float shA=asin(min(3.62/cdist,0.99)); float ang0=acos(clamp(dot(rd,-uCam/cdist),-1.0,1.0));
+  float moat=mix(1.0-0.7*uMoat,1.0,smoothstep(shA*1.4,shA*4.5,ang0))*mix(1.0,0.72,uMoat); float dk=min(1.0+0.7*max(log2(cdist/17.0),0.0),2.2);
+  vec3 pos=uCam, vel=rd; vec3 L=cross(pos,vel); float h2=dot(L,L);
+  vec3 col=vec3(0.0); float T=1.0; float rmin=1e9; bool cap=false; float nc=0.0; float py=pos.y;
+  float back=0.0, nd=0.0, pend=0.0; float jit=hash(vec3(gl_FragCoord.xy,fract(uTime*7.13)*100.0)); float travel=0.0; float pixA=2.0*uTan/uRes.y;
+  vec3 acc=-1.5*uWarp*h2*pos/pow(length(pos),5.0);
+  for(int i=0;i<1200;i++){
+    if(i>=uSteps) break;
+    float r=length(pos); rmin=min(rmin,r);
+    float dt=clamp(0.05*r,0.012,1.2)*uStepK; if(i==0) dt*=max(jit,0.05);
+    if(r<ROUT+1.0){float hh=(0.035+0.03*max(r-RIN,0.0))*uThick; if(abs(pos.y)<4.0*hh+0.3){float sk=mix(0.35,0.55,smoothstep(4.0,6.0,r)); dt=min(dt,sk*hh+0.012+0.006*sk);}}
+    if(uEv>0.5) dt=min(dt,max(0.45*evDist(pos),0.03));
+    pos+=vel*dt+0.5*acc*dt*dt; vec3 acc2=-1.5*uWarp*h2*pos/pow(length(pos),5.0); vel+=0.5*(acc+acc2)*dt; acc=acc2;
+    travel+=length(vel)*dt; gFoot=travel*pixA;
+    { float rx=length(pos.xz); if(sign(pos.y)!=sign(py)){ if(rx<RIN-0.2) nc+=1.0; else if(rx<ROUT) pend=max(pend,1.0-smoothstep(7.0,11.0,rx)); }
+      if(pend>0.01&&abs(pos.y)>2.5*(0.035+0.03*max(rx-RIN,0.0))*uThick+0.02){ nd+=pend; pend=0.0; } } py=pos.y;
+    back=max(back,smoothstep(-0.5,-0.85,dot(vel,rd)/max(length(vel),1e-4)));
+    r=length(pos);
+    if(r<2.0){cap=true;break;}
+    if(r>80.0&&dot(pos,vel)>0.0) break;
+    if(uEv>0.5){ col+=T*evEmit(pos)*length(vel)*dt*uBright; }
+    { float vd=vortexDens(pos); if(vd>0.0){ float rv=length(pos.xz); float st=length(vel)*dt;
+        vec3 vc=mix(vec3(1.0,0.72,0.45),vec3(0.78,0.86,0.95),uMood)*(0.2+3.0/rv);
+        float ech=0.0; if(uEchoI>0.001){ float r3=length(pos); float ew=1.5+0.08*uEchoR; ech=uEchoI*(exp(-pow((r3-uEchoR)/ew,2.0))*20.0+0.8*smoothstep(uEchoR+ew,uEchoR-3.0*ew,r3)*exp(-max(uEchoR-r3,0.0)/12.0)); }
+        col+=T*vc*vd*st*uBright*2.5*(moat*uDust+ech); T*=exp(-vd*st*3.5*uDust); } }
+    float rr; float d=diskDens(pos,rr);
+    if(d>0.0005){
+      float tt=clamp((rr-RIN)/(ROUT-RIN),0.0,1.0);
+      vec3 e=mix(vec3(1.0,0.95,0.88),vec3(1.0,0.55,0.28),pow(tt,0.55))*pow(RIN/rr,2.4)*1.9;
+      vec3 vd=uSpin*normalize(vec3(-pos.z,0.0,pos.x)); float beta=sqrt(1.0/max(rr,3.0))*0.9;
+      float g=1.0/sqrt(1.0-beta*beta); float D=1.0/(g*(1.0-beta*dot(vd,-normalize(vel))));
+      { float Tob=6500.0*pow(rr/RIN,-0.75)*mix(1.0,D,uDoppler); e*=mix(vec3(1.0),blackbody(Tob)/max(blackbody(6500.0),vec3(1e-3)),0.35); }
+      e*=mix(1.0,D*D*D,uDoppler); e*=mix(vec3(1.0),vec3(pow(D,-0.7),1.0,pow(D,1.1)),uDoppler);
+      { float lm=dot(e,vec3(0.2126,0.7152,0.0722)); e=mix(e,vec3(lm)*vec3(0.9,0.96,1.05)*1.15,uMood*0.8); e*=mix(1.0,pow(RIN/max(rr,RIN),1.1),uMood); }
+      float step=length(vel)*dt; e*=pow(0.25,nc)*pow(0.03,nd)*mix(1.0,0.1,back); e*=1.0+uFlare*smoothstep(uFlareR+2.5,uFlareR-1.0,rr)*(1.5+3.5*pow(RIN/max(rr,RIN),1.5));
+      if(rr<RIN){ float zz=sqrt(clamp(1.0-2.05/rr,0.0,1.0)); e*=mix(vec3(1.0,0.5,0.25),vec3(1.0),0.4+0.6*zz)*(0.35+0.65*zz); }
+      float dl=smoothstep(0.5,0.78,DUST)*0.8;
+      if(uRing>0.5){ float ah=fract(atan(pos.z,pos.x)/6.28318-uSpin*uTime*uSpeed*0.03+uRingHue); vec3 rc=clamp(abs(fract(ah+vec3(0.0,2.0,1.0)/3.0)*6.0-3.0)-1.0,0.0,1.0); rc=rc*rc; rc/=max(dot(rc,vec3(0.2126,0.7152,0.0722)),0.05); e*=mix(vec3(1.0),rc,0.85); }
+      col+=T*e*d*step*uBright*2.6*dk*(1.0-0.75*dl);
+      T*=exp(-d*step*(2.2+7.0*dl));
+      if(T<0.01) break;
+    }
+  }
+  vec3 bg=cap?vec3(0.0):stars(normalize(vel));
+  if(!cap){
+    float x=(rmin-3.0*uWarp)/(0.9*uWarp);
+    float ang=atan(uv.y,uv.x)+uDir*uTime*0.25*uSpeed;
+    float m=0.35+0.9*fbm(vec3(cos(ang)*1.8,sin(ang)*1.8,1.7));
+    float rim=exp(-max(x,0.0)*4.0)*smoothstep(-0.05,0.04,x);
+    col+=T*mix(vec3(1.0,0.8,0.6),vec3(0.82,0.9,1.0),uMood)*rim*m*0.55*uBright*pow(0.03,nd)*pow(0.3,nc);
+  }
+  float glow=exp(-max(rmin-2.6,0.0)*0.28);
+  if(!cap) bg+=vec3(0.04,0.11,0.2)*glow*0.3*(1.0-0.92*uMood);
+  col+=T*bg*moat; col+=gNew*(0.35+0.65*T);
+  o=vec4(col,1.0);
+}
+</script>
+<script id="vs" type="x-shader/x-vertex">#version 300 es
+in vec2 p; out vec2 v; void main(){v=p*0.5+0.5;gl_Position=vec4(p,0.0,1.0);}
+</script>
+<script id="fs-down" type="x-shader/x-fragment">#version 300 es
+precision highp float; uniform sampler2D t; uniform vec2 px; uniform float thr; in vec2 v; out vec4 o;
+void main(){vec3 c=texture(t,v+px*vec2(-1,-1)).rgb+texture(t,v+px*vec2(1,-1)).rgb+texture(t,v+px*vec2(-1,1)).rgb+texture(t,v+px*vec2(1,1)).rgb;c*=0.25;
+ if(thr>0.0){float b=max(c.r,max(c.g,c.b));c*=clamp((b-thr)/max(b,1e-4),0.0,1.0);} o=vec4(c,1.0);}
+</script>
+<script id="fs-up" type="x-shader/x-fragment">#version 300 es
+precision highp float; uniform sampler2D t; uniform vec2 px; in vec2 v; out vec4 o;
+void main(){vec3 c=vec3(0);c+=texture(t,v+px*vec2(-1,-1)).rgb;c+=texture(t,v+px*vec2(1,-1)).rgb;c+=texture(t,v+px*vec2(-1,1)).rgb;c+=texture(t,v+px*vec2(1,1)).rgb;
+ c+=2.0*(texture(t,v+px*vec2(0,-1)).rgb+texture(t,v+px*vec2(0,1)).rgb+texture(t,v+px*vec2(-1,0)).rgb+texture(t,v+px*vec2(1,0)).rgb);c+=4.0*texture(t,v).rgb; o=vec4(c/16.0,1.0);}
+</script>
+<script id="fs-comp" type="x-shader/x-fragment">#version 300 es
+precision highp float; uniform sampler2D s; uniform sampler2D b; uniform float bloom; uniform float time; uniform vec2 res; uniform float mood; uniform vec3 hi,lo; uniform float tint,sat,grain; in vec2 v; out vec4 o;
+vec3 agx(vec3 v){
+ const mat3 inm=mat3(0.842479,0.0423282,0.0423756,0.0784336,0.878468,0.0784336,0.0792237,0.0791661,0.879142);
+ const mat3 outm=mat3(1.19688,-0.0528968,-0.0529716,-0.0980209,1.15190,-0.0980435,-0.0990297,-0.0989612,1.15107);
+ v=inm*v; v=clamp(log2(max(v,vec3(1e-10))),-12.47393,4.026069); v=(v+12.47393)/16.5;
+ vec3 x2=v*v,x4=x2*x2; v=15.5*x4*x2-40.14*x4*v+31.96*x4-6.868*x2*v+0.4298*x2+0.1191*v-0.00232;
+ v=outm*v; return pow(clamp(v,0.0,1.0),vec3(2.2));
+}
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec3 c=texture(s,v).rgb+texture(b,v).rgb*bloom*0.6*(1.0-0.45*mood);
+ c=agx(c*mix(1.15,1.0,mood)); c=mix(c,c*c*(3.0-2.0*c),0.4+0.25*mood);
+ float lm=dot(c,vec3(0.2126,0.7152,0.0722)); c=mix(c,vec3(lm),0.5*mood); c*=mix(vec3(1.0),mix(vec3(0.82,0.92,1.0),vec3(1.0),smoothstep(0.0,0.5,lm)),mood);
+ c=max(c-0.002*mood,0.0);
+ { float l2=dot(c,vec3(0.2126,0.7152,0.0722)); vec3 tn=l2*mix(lo,hi,smoothstep(0.03,0.45,l2)); c=mix(c,tn,tint); float l3=dot(c,vec3(0.2126,0.7152,0.0722)); c=max(mix(vec3(l3),c,sat),0.0); }
+ vec2 q=v-0.5; c*=1.0-grain*mix(0.55,1.05,mood)*dot(q,q)*1.6;
+ c=pow(c,vec3(1.0/2.2)); c+=(h(v*res+time)-0.5)*mix(0.018,0.032,mood)*grain; o=vec4(c,1.0);}
+</script>
+<script>
+{
+const cv=document.getElementById('c');
+const gl=cv.getContext('webgl2',{antialias:false,preserveDrawingBuffer:true});
+if(!gl){const e=document.getElementById('err');e.style.display='grid';if(!(navigator.language||'').toLowerCase().startsWith('zh'))e.textContent="Your browser doesn't support WebGL2, which this ray tracer needs. Try a recent Chrome, Edge or Safari.";}
+else{
+const floatOK=!!gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+function prog(fsId){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,document.getElementById('vs').textContent.trim()));
+ gl.attachShader(p,sh(gl.FRAGMENT_SHADER,document.getElementById(fsId).textContent.trim()));gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+ const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name)}return{p,u}}
+const P={scene:prog('fs-scene'),down:prog('fs-down'),up:prog('fs-up'),comp:prog('fs-comp')};
+const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+function tex(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texImage2D(gl.TEXTURE_2D,0,floatOK?gl.RGBA16F:gl.RGBA8,w,h,0,gl.RGBA,floatOK?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f,w,h}}
+const TEST=new URLSearchParams(location.search).get('scale');let RT=null,MIPS=[],scale=TEST?+TEST:0.6,W=0,H=0;
+function alloc(w,h){W=w;H=h;RT=tex(w,h);MIPS=[];let mw=w,mh=h;for(let i=0;i<6;i++){mw=Math.max(1,mw>>1);mh=Math.max(1,mh>>1);MIPS.push(tex(mw,mh))}}
+let REC=false;
+function resize(){if(REC)return;moved=true;const d=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(innerWidth*d);cv.height=Math.round(innerHeight*d);
+ alloc(Math.max(2,Math.round(cv.width*scale)),Math.max(2,Math.round(cv.height*scale)))}
+const ro=new ResizeObserver(()=>{resize();dirty=true});ro.observe(document.body);
+const $=id=>document.getElementById(id);
+let summonN=0,CAPON=true,capI=-1,capT=0,MOOD=1,GRID=0,DIR=-1,EVON=true,cycOff=4,GMODE=0,MOVE=false,hsx=0,hsy=0;document.body.classList.add('abyss');
+const ids=['mood','hueHi','hueLo','tint','gspeed','sat','bright','detail','thick','warp','spiral','doppler','speed','neb','dust','stars','moat','bloom','fov','orbit','grain','roll'];
+const prm={};
+function readP(){for(const k of ids){prm[k]=+$(k).value;const dg=(k==='roll'||k==='hueHi'||k==='hueLo')?0:(k==='orbit'?3:(k==='fov'?1:2));if(document.activeElement!==$(k+'_o'))$(k+'_o').value=prm[k].toFixed(dg)}MOOD=prm.mood;document.body.classList.toggle('abyss',MOOD>0.5)}
+ids.forEach(k=>$(k).addEventListener('input',()=>{readP();markPreset(null);dirty=true;moved=true}));
+function hsl(h){const f=n=>{const k=(n+h/30)%12;return 0.6-0.48*Math.max(-1,Math.min(k-3,9-k,1))};const c=[f(0),f(8),f(4)].map(x=>x*x);const L=0.2126*c[0]+0.7152*c[1]+0.0722*c[2];return c.map(x=>x/L)}
+const PRE={abyss:{mood:1,hueHi:210,hueLo:215,tint:0.15,sat:1,doppler:0.38,bright:1.2,bloom:0.95,neb:1,dust:1,stars:1,moat:1,grain:1},
+ cine:{mood:0,hueHi:35,hueLo:215,tint:0,sat:1,doppler:0.38,bright:1.2,bloom:1.1,neb:0.8,dust:0.8,stars:1,moat:0.7,grain:0.6},
+ real:{mood:0,hueHi:30,hueLo:220,tint:0,sat:1.25,doppler:1,bright:1.1,bloom:0.8,neb:0.6,dust:0.6,stars:1.2,moat:0.8,grain:0.4},
+ neon:{mood:1,hueHi:188,hueLo:285,tint:0.85,sat:1.4,doppler:0.38,bright:1.3,bloom:1.4,neb:1.3,dust:1.2,stars:0.8,moat:0.8,grain:0.8},
+ ice:{mood:1,hueHi:198,hueLo:222,tint:0.6,sat:0.9,doppler:0.2,bright:1.15,bloom:1.1,neb:0.9,dust:1,stars:1.1,moat:1,grain:0.7}};
+function setVals(o){for(const k in o){const el=$(k);if(!el||el.type!=='range')continue;const v=Number(o[k]);if(!isFinite(v))continue;el.value=Math.min(+el.max,Math.max(+el.min,v))}readP();dirty=true;moved=true}
+const DEF={};ids.forEach(k=>DEF[k]=+$(k).defaultValue);
+ids.forEach(k=>{const n=$(k+'_o');n.addEventListener('change',()=>{setVals({[k]:n.value});markPreset(null)});n.addEventListener('keydown',e=>{if(e.key==='Enter'){n.blur()}})});
+function markPreset(n){document.querySelectorAll('.presets button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===n))}
+document.querySelectorAll('.presets button').forEach(b=>b.onclick=()=>{setVals(PRE[b.dataset.p]);markPreset(b.dataset.p)});
+let toastT=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1800)}
+readP();markPreset('abyss');
+let az=-0.3,el=0.06,dist=17,dirty=true,moved=true,idle=0;
+{const Q=new URLSearchParams(location.search);if(Q.get('el'))el=+Q.get('el');if(Q.get('dist'))dist=+Q.get('dist');if(Q.get('az'))az=+Q.get('az');}
+function reset(){az=-0.3;el=0.06;dist=17;hsx=0;hsy=0;dirty=true;moved=true}
+$('reset').onclick=reset;
+function capUI(){$('capon').textContent='字幕：'+(CAPON?'开':'关');$('capon').setAttribute('aria-pressed',CAPON)}
+try{if(localStorage.getItem('bh_cap')==='0'){CAPON=false;capUI()}}catch(e){}
+$('capon').onclick=()=>{CAPON=!CAPON;try{localStorage.setItem('bh_cap',CAPON?'1':'0')}catch(e){};$('capon').textContent='字幕：'+(CAPON?'开':'关');$('capon').setAttribute('aria-pressed',CAPON);if(!CAPON)$('cap').classList.remove('on')};
+const CAPS=[[0.5,'一颗恒星正在靠近…'],[10,'它的光被黑洞弯成了一圈光环'],[17,'恒星被撕碎，物质涌入吸积盘'],[30,'吸积盘被点燃'],[37,'光的回声在尘埃中扩散'],[46,'冲击波掠过之处，新的恒星诞生'],[88,'远方，一颗恒星走到了尽头'],[103,'一切归于死寂']];
+function capTick(t){if(!CAPON||!EVON||TC!==null)return;const c=(((t-cycOff)%CY)+CY)%CY;let k=-1;for(let i=0;i<CAPS.length;i++)if(c>=CAPS[i][0])k=i;
+ const el=$('cap');if(k!==capI){capI=k;if(k>=0&&c-CAPS[k][0]<2){el.textContent=CAPS[k][1];el.classList.add('on');capT=t}}
+ if(el.classList.contains('on')&&t-capT>5)el.classList.remove('on')}
+const GM=['关','整体流转','环形渐变'];
+function setG(m){GMODE=m;$('gmode').textContent='渐变：'+GM[m];$('gmode').setAttribute('aria-pressed',m>0);dirty=true;moved=true}
+$('gmode').onclick=()=>setG((GMODE+1)%3);
+function setMove(m){MOVE=m;$('movem').textContent='拖动：'+(m?'移动黑洞':'转视角');$('movem').setAttribute('aria-pressed',m);cv.classList.toggle('move',m)}
+$('movem').onclick=()=>setMove(!MOVE);
+$('resetall').onclick=()=>{setVals(DEF);DIR=-1;$('dir').textContent='旋转：逆时针';GRID=0;$('grid').textContent='时空网格：关';EVON=true;$('evon').textContent='循环：开';setG(0);setMove(false);hsx=0;hsy=0;reset();markPreset('abyss');toast('已全部复位')};
+$('evon').onclick=()=>{EVON=!EVON;$('evon').textContent='循环：'+(EVON?'开':'关');$('evon').setAttribute('aria-pressed',EVON)};
+$('summon').onclick=()=>{summonN++;capI=-2;EVON=true;$('evon').textContent='循环：开';$('evon').setAttribute('aria-pressed',true);cycOff=(performance.now()-t0)/1000};
+const RNG={mood:[0,1,1],hueHi:[0,360,0],hueLo:[0,360,0],tint:[0,0.9,0],sat:[0.6,1.5,0],doppler:[0,1,0],bright:[0.8,1.8,0],thick:[0.4,1.6,0],warp:[1.0,1.8,0],spiral:[0.3,3,0],bloom:[0.5,1.6,0],neb:[0.4,1.6,0],dust:[0.4,1.6,0],stars:[0.5,1.6,0],moat:[0.5,1,0]};
+$('rnd').onclick=()=>{const o={};for(const k in RNG){const [a,b,bin]=RNG[k];o[k]=bin?(Math.random()<0.5?a:b):a+(b-a)*Math.random()}if(Math.random()<0.5){DIR=-DIR;$('dir').textContent='旋转：'+(DIR>0?'顺时针':'逆时针')}setVals(o);markPreset(null);toast('随机生成了一个黑洞')};
+function code(){const q=new URLSearchParams();for(const k of ids)q.set(k,+prm[k].toFixed(3));q.set('dir',DIR);q.set('grid',GRID);q.set('gm',GMODE);q.set('az',+az.toFixed(3));q.set('el',+el.toFixed(3));q.set('dist',+dist.toFixed(2));q.set('sx',+hsx.toFixed(3));q.set('sy',+hsy.toFixed(3));return q.toString()}
+function applyCode(str){str=String(str||'').trim();if(str.includes('#'))str=str.slice(str.indexOf('#')+1);else if(str.includes('?'))str=str.slice(str.indexOf('?')+1);
+ if(str.length>4000)return 0;const q=new URLSearchParams(str);const o={};let n=0;for(const k of ids)if(q.has(k)){o[k]=q.get(k);n++}setVals(o);
+ const num=(k,a,b,d)=>{const v=Number(q.get(k));return isFinite(v)?Math.min(b,Math.max(a,v)):d};
+ if(q.has('dir')){DIR=num('dir',-1,1,-1)>0?1:-1;$('dir').textContent='旋转：'+(DIR>0?'顺时针':'逆时针');n++}
+ if(q.has('grid')){GRID=num('grid',0,1,0)?1:0;$('grid').textContent='时空网格：'+(GRID?'开':'关');n++}
+ if(q.has('gm')){setG(Math.round(num('gm',0,2,0)));n++}
+ if(q.has('az')){az=num('az',-1e4,1e4,az);n++} if(q.has('el')){el=num('el',-1.45,1.45,el);n++} if(q.has('dist')){dist=num('dist',6,90,dist);n++}
+ if(q.has('sx')){hsx=num('sx',-2,2,0);n++} if(q.has('sy')){hsy=num('sy',-1.2,1.2,0);n++}
+ if(n)markPreset(null);dirty=true;moved=true;return n}
+function copyOut(text,okMsg){const box=$('sharebox');box.value=text;box.hidden=false;box.select();
+ try{navigator.clipboard.writeText(text).then(()=>toast(okMsg),()=>toast('复制被拦截了，请手动复制下面的内容'))}catch(e){toast('请手动复制下面的内容')}}
+$('export').onclick=()=>copyOut(code(),'参数码已复制，别人粘贴到“导入”框就能还原');
+$('import').onclick=()=>{const n=applyCode($('impbox').value);toast(n?('已导入 '+n+' 项'):'没识别到参数，检查一下粘贴的内容')};
+$('impbox').addEventListener('keydown',e=>{if(e.key==='Enter')$('import').click()});
+$('share').onclick=()=>copyOut(location.href.split('#')[0]+'#'+code(),'链接已复制，发给别人就能看到同一个黑洞');
+if(location.hash.length>1)applyCode(location.hash);
+$('grid').onclick=()=>{GRID=GRID?0:1;$('grid').textContent='时空网格：'+(GRID?'开':'关');$('grid').setAttribute('aria-pressed',!!GRID);dirty=true;moved=true};
+$('dir').onclick=()=>{DIR=-DIR;$('dir').textContent='旋转：'+(DIR>0?'顺时针':'逆时针');dirty=true;moved=true};
+let AC=null,master=null;
+function startDrone(){
+ AC=new (window.AudioContext||window.webkitAudioContext)(); master=AC.createGain(); master.gain.value=0; master.connect(AC.destination);
+ const len=AC.sampleRate*4, buf=AC.createBuffer(1,len,AC.sampleRate), dta=buf.getChannelData(0); let last=0;
+ for(let i=0;i<len;i++){const w=Math.random()*2-1; last=(last+0.02*w)/1.02; dta[i]=last*3.5}
+ const src=AC.createBufferSource(); src.buffer=buf; src.loop=true;
+ const lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=90; lp.Q.value=0.7;
+ const lfo=AC.createOscillator(); lfo.frequency.value=0.05; const lg=AC.createGain(); lg.gain.value=45; lfo.connect(lg); lg.connect(lp.frequency);
+ const ng=AC.createGain(); ng.gain.value=0.55; src.connect(lp); lp.connect(ng); ng.connect(master);
+ [[32.7,0.22],[33.1,0.18],[49.0,0.05]].forEach(([f,g])=>{const o=AC.createOscillator(); o.type='sine'; o.frequency.value=f; const og=AC.createGain(); og.gain.value=g; o.connect(og); og.connect(master); o.start()});
+ src.start(); lfo.start();
+}
+$('snd').onclick=()=>{try{
+ if(!AC) startDrone();
+ const on=$('snd').getAttribute('aria-pressed')!=='true';
+ AC.resume(); master.gain.cancelScheduledValues(AC.currentTime); master.gain.setTargetAtTime(on?0.9:0,AC.currentTime,on?1.5:0.4);
+ $('snd').setAttribute('aria-pressed',on); $('snd').textContent='声音：'+(on?'开':'关');
+}catch(e){console.error(e)}};
+let drag=null;const pts=new Map();
+cv.addEventListener('pointerdown',e=>{idle=0;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});hideHint()});
+cv.addEventListener('pointermove',e=>{idle=0;if(!pts.has(e.pointerId))return;const p=pts.get(e.pointerId);
+ if(pts.size===1){if(MOVE){const k=2/Math.max(cv.clientHeight,1);hsx=Math.max(-2,Math.min(2,hsx+(e.clientX-p.x)*k));hsy=Math.max(-1.2,Math.min(1.2,hsy-(e.clientY-p.y)*k))}else{az-=(e.clientX-p.x)*0.005;el=Math.max(-1.45,Math.min(1.45,el+(e.clientY-p.y)*0.005))}}
+ else if(pts.size===2){const o=[...pts.values()];const d0=Math.hypot(o[0].x-o[1].x,o[0].y-o[1].y);p.x=e.clientX;p.y=e.clientY;
+  const o2=[...pts.values()];const d1=Math.hypot(o2[0].x-o2[1].x,o2[0].y-o2[1].y);dist=Math.max(6,Math.min(90,dist*d0/Math.max(d1,1)));dirty=true;moved=true;return}
+ p.x=e.clientX;p.y=e.clientY;dirty=true;moved=true});
+const up=e=>pts.delete(e.pointerId);cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{idle=0;e.preventDefault();dist=Math.max(6,Math.min(90,dist*Math.exp(e.deltaY*0.001)));dirty=true;moved=true;hideHint()},{passive:false});
+cv.addEventListener('dblclick',()=>{if(MOVE){hsx=0;hsy=0;dirty=true;moved=true;toast('黑洞回到中心')}});
+let hinted=false;function hideHint(){if(!hinted){hinted=true;$('hint').style.opacity=0}}
+function cam(){const c=[dist*Math.cos(el)*Math.sin(az),dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az)];
+ const f=c.map(x=>-x/dist);let r=[f[1]*0-f[2]*1,f[2]*0-f[0]*0,f[0]*1-f[1]*0];const rl=Math.hypot(...r);r=r.map(x=>x/rl);
+ let u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]];
+ const a=prm.roll*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a);
+ const r2=r.map((x,i)=>x*ca+u[i]*sa),u2=u.map((x,i)=>u[i]*ca-r[i]*sa);
+ const tk=Math.tan(prm.fov*Math.PI/180)*dist;const c2=c.map((x,i)=>x-(hsx*r2[i]+hsy*u2[i])*tk);return{c:c2,f,r:r2,u:u2}}
+function pass(pr,target,w,h){gl.useProgram(pr.p);gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(0,0,w,h)}
+let accN=0;
+function draw(t,steps,stepK,alpha){
+ const C=cam(),S=P.scene;pass(S,RT.f,RT.w,RT.h);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,alpha);
+ gl.uniform2f(S.u.uJit,Math.random()-0.5,Math.random()-0.5);
+ gl.uniform2f(S.u.uRes,RT.w,RT.h);gl.uniform1f(S.u.uTime,t);gl.uniform3fv(S.u.uCam,C.c);gl.uniform3fv(S.u.uF,C.f);gl.uniform3fv(S.u.uR,C.r);gl.uniform3fv(S.u.uU,C.u);
+ gl.uniform1f(S.u.uTan,Math.tan(prm.fov*Math.PI/180));gl.uniform1f(S.u.uNeb,prm.neb);gl.uniform1f(S.u.uDust,prm.dust);gl.uniform1f(S.u.uStarD,prm.stars);gl.uniform1f(S.u.uMoat,prm.moat);gl.uniform1f(S.u.uRing,GMODE===2?1:0);gl.uniform1f(S.u.uRingHue,(prm.hueHi/360+(GMODE?t*prm.gspeed*0.04:0))%1);gl.uniform1f(S.u.uBright,prm.bright);gl.uniform1f(S.u.uDetail,prm.detail);gl.uniform1f(S.u.uThick,prm.thick);
+ gl.uniform1f(S.u.uMood,MOOD);gl.uniform1f(S.u.uSpin,DIR*(el>=0?1:-1));gl.uniform1f(S.u.uDir,DIR);gl.uniform1f(S.u.uGrid,GRID);gl.uniform1f(S.u.uDoppler,prm.doppler);gl.uniform1f(S.u.uWarp,prm.warp);gl.uniform1f(S.u.uSpiral,prm.spiral);gl.uniform1f(S.u.uSpeed,prm.speed);gl.uniform1i(S.u.uSteps,steps);
+ {const U=evU(t);U.uOut=tOut;const rate=Math.pow((1-2/17)/(1-2/dist),5);U.uBlue=Math.min(1,Math.max(0,Math.log2(rate)/2));
+  for(const k in U){const L=S.u[k];if(!L)continue;const v=U[k];if(Array.isArray(v))(v.length===3?gl.uniform3fv(L,v):gl.uniform2fv(L,v));else gl.uniform1f(L,v)}}gl.uniform1f(S.u.uStepK,stepK);
+ gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.BLEND);
+ let src=RT;for(let i=0;i<MIPS.length;i++){const m=MIPS[i];pass(P.down,m.f,m.w,m.h);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src.t);
+  gl.uniform1i(P.down.u.t,0);gl.uniform2f(P.down.u.px,0.5/src.w,0.5/src.h);gl.uniform1f(P.down.u.thr,i===0?0.7:0.0);gl.drawArrays(gl.TRIANGLES,0,3);src=m}
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+ for(let i=MIPS.length-1;i>0;i--){const s=MIPS[i],d=MIPS[i-1];pass(P.up,d.f,d.w,d.h);gl.bindTexture(gl.TEXTURE_2D,s.t);gl.uniform1i(P.up.u.t,0);gl.uniform2f(P.up.u.px,1/s.w,1/s.h);gl.drawArrays(gl.TRIANGLES,0,3)}
+ gl.disable(gl.BLEND);
+ const Cp=P.comp;pass(Cp,null,cv.width,cv.height);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,RT.t);gl.uniform1i(Cp.u.s,0);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,MIPS[0].t);gl.uniform1i(Cp.u.b,1);gl.uniform1f(Cp.u.bloom,prm.bloom);gl.uniform1f(Cp.u.mood,MOOD);{const hs=GMODE?t*prm.gspeed*14:0;gl.uniform3fv(Cp.u.hi,hsl((prm.hueHi+hs)%360));gl.uniform3fv(Cp.u.lo,hsl((prm.hueLo+hs)%360).map(x=>x*0.8));gl.uniform1f(Cp.u.tint,GMODE===1?Math.max(prm.tint,0.6):(GMODE===2?0:prm.tint));gl.uniform1f(Cp.u.sat,GMODE===2?Math.min(prm.sat*1.6,2):prm.sat);}gl.uniform1f(Cp.u.grain,prm.grain);gl.uniform1f(Cp.u.time,t%100);gl.uniform2f(Cp.u.res,cv.width,cv.height);
+ gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0)}
+let last=performance.now(),acc=0,frames=0,fpsT=0,paused=false,t0=performance.now();
+let tOut=0;const TC=new URLSearchParams(location.search).get('cyc');const CY=120;
+const hsh=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+const nrm=v=>{const l=Math.hypot(...v);return v.map(x=>x/l)};
+const crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const sst=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+function snDir(cy){const a=[1,0,0],b=[0,0,1];const ph=hsh(cy*3.7)*6.283;
+ const base=nrm([-Math.sin(-0.3),0,-Math.cos(-0.3)]);const v=nrm([0,1,2].map(i=>a[i]*Math.cos(ph)+b[i]*Math.sin(ph)));
+ return nrm(base.map((x,i)=>x+v[i]*(0.15+0.2*hsh(cy*5.1))))}
+function evU(t){
+ const c=TC!==null?+TC:(((t-cycOff)%CY)+CY)%CY, cy=TC!==null?+(new URLSearchParams(location.search).get('cy')||3):Math.floor((t-cycOff)/CY);
+ const C=cam(), A=nrm(C.c), sd=nrm(crs(A,[0,1,0]));
+ let up=crs(sd,A);if(up[1]<0)up=up.map(x=>-x);
+ const sdd=cy*13.7+summonN*7.31, H=k=>hsh(sdd+k*1.93);
+ const side=H(1)<0.5?-1:1, X0=7+6*H(2), Y0=-1.5+5.5*H(3), D0=10+6*H(4), SR=0.28+0.24*H(5);
+ const ap=sst(0,11,c), xo=side*X0*(1-ap), yo=Y0*Math.pow(1-ap,1.4), Db=D0-2*sst(12,19,c);
+ const sp=[0,1,2].map(i=>-A[i]*Db+sd[i]*xo+up[i]*yo);
+ const U={uCycT:c,uCyc:cy,uStarP:sp,uStarR:SR, uStarI:sst(0,3,c)*(1-sst(15,21,c)),
+  uTideR:3.2+11.8*(1-sst(14,32,c)), uTideI:sst(14,18,c)*(1-sst(30,37,c)),
+  uFlare:sst(29,36,c)*(1-sst(40,75,c)), uFlareR:3+13*sst(30,40,c),
+  uEchoR:Math.max(0,(c-34)*1.6), uEchoI:c>34?Math.exp(-(c-34)/30)*(1-sst(75,95,c)):0, uShockA:c>40?0.15+(c-40)*0.0095:0,
+  uSN1:snDir(cy), uSNAge1:c-88, uSN0:snDir(cy-1), uSNAge0:c+CY-88};
+ if(!EVON){U.uStarI=0;U.uTideI=0;U.uFlare=0;U.uEchoI=0;U.uShockA=0;U.uSNAge1=-1;U.uSNAge0=-1}
+ U.uEv=U.uStarI>0.001?1:0;return U}
+let fN=0;
+function loop(now){requestAnimationFrame(loop);if(fN<3){fN++;t0=now;last=now}
+ const dt=Math.max(0,Math.min(0.1,(now-last)/1000));last=Math.max(last,now);if(paused)return;
+ capTick((now-t0)/1000);
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ if(!(prm.speed>0)&&!dirty)return;dirty=false;
+ tOut+=dt*Math.min(6,Math.pow((1-2/17)/(1-2/dist),5));
+ idle+=dt; document.body.classList.toggle('calm',idle>5&&!$('panel').open);
+ if(!TEST&&idle>6){az+=dt*prm.orbit;moved=true;dirty=true}
+ const still=!(prm.speed>0);if(still&&!moved&&accN>64){return}
+ accN=moved?1:accN+1;const a=moved?1:(still?1/accN:0.4);moved=false;
+ try{draw((now-t0)/1000,1100,1.0,a)}catch(e){console.error(e)}
+ if(still)dirty=true;
+ frames++;fpsT+=dt;if(fpsT>1){const f=frames/fpsT;$('fps').textContent=f.toFixed(0)+' fps · '+Math.round(scale*100)+'%';
+  if(!TEST&&f<26&&scale>0.3){scale=Math.max(0.3,scale-(f<18?0.1:0.05));resize()}else if(!TEST&&f>37&&scale<1){scale=Math.min(1,scale+0.05);resize()}
+  frames=0;fpsT=0}}
+$('hd').onclick=()=>{paused=true;const old=scale;scale=1;resize();const tt=(performance.now()-t0)/1000;for(let k=1;k<=16;k++)draw(tt,1200,0.5,1/k);$('fps').textContent='高清帧 · 点画面继续';
+ const res=()=>{paused=false;scale=old;resize();dirty=true;cv.removeEventListener('pointerdown',res)};cv.addEventListener('pointerdown',res)};
+if(window.self!==window.top)$('save').style.display='none';
+$('save').onclick=()=>{try{const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download='gargantua.png';a.click()}catch(e){console.error(e)}};
+
+const REPO_URL='github.com/iLLyaaaaaa/gargantua';
+const FILM_CAPS=[[0.5,'一颗恒星正在靠近…','A star drifts closer…'],[10,'它的光被黑洞弯成了一圈光环','Its light bends into a ring around the hole'],[17,'恒星被撕碎，物质涌入吸积盘','The star is torn apart; its matter floods the disk'],[30,'吸积盘被点燃','The disk ignites'],[37,'光的回声在尘埃中扩散','An echo of light spreads through the dust'],[46,'冲击波掠过之处，新的恒星诞生','Where the shock passes, new stars are born'],[88,'远方，一颗恒星走到了尽头','Far away, a star reaches its end'],[103,'一切归于死寂','Silence returns']];
+function saveBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+function setSize(w,h){REC=true;cv.style.width='100%';cv.style.height='100%';cv.width=w;cv.height=h;alloc(w,h);moved=true}
+function endSize(){REC=false;resize();dirty=true;moved=true}
+const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+$('wall').onclick=async()=>{if(REC)return;paused=true;const oldScale=scale;scale=1;setSize(3840,2160);toast(T('正在渲染 4K 壁纸，请稍等…'));
+ await new Promise(r=>setTimeout(r,60));const tt=(performance.now()-t0)/1000;
+ for(let k=1;k<=40;k++){draw(tt,1300,0.5,1/k);if(k%4===0){gl.finish();await new Promise(r=>setTimeout(r,0))}}
+ cv.toBlob(b=>{saveBlob(b,'gargantua-4k.png');scale=oldScale;endSize();paused=false;toast(T('4K 壁纸已保存'))},'image/png')};
+async function droneAudio(sr,dur,flare){
+ const oac=new OfflineAudioContext(2,Math.ceil(sr*dur),sr);const master=oac.createGain();master.connect(oac.destination);
+ const fi=Math.min(4,dur*0.3);master.gain.setValueAtTime(0,0);master.gain.linearRampToValueAtTime(0.9,fi);master.gain.setValueAtTime(0.9,Math.max(fi,dur-5));master.gain.linearRampToValueAtTime(0,dur);
+ let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+ const len=sr*4,buf=oac.createBuffer(1,len,sr),d=buf.getChannelData(0);let last=0;for(let i=0;i<len;i++){last=(last+0.02*(rnd()*2-1))/1.02;d[i]=last*3.5}
+ const src=oac.createBufferSource();src.buffer=buf;src.loop=true;const lp=oac.createBiquadFilter();lp.type='lowpass';lp.Q.value=0.7;
+ flare=flare.map(x=>Math.min(x,dur));lp.frequency.setValueAtTime(90,0);lp.frequency.setValueAtTime(90,flare[0]);lp.frequency.linearRampToValueAtTime(420,flare[1]);lp.frequency.linearRampToValueAtTime(90,flare[2]);
+ const ng=oac.createGain();ng.gain.setValueAtTime(0.55,0);ng.gain.setValueAtTime(0.55,flare[0]);ng.gain.linearRampToValueAtTime(1.3,flare[1]);ng.gain.linearRampToValueAtTime(0.55,flare[2]);
+ src.connect(lp);lp.connect(ng);ng.connect(master);
+ [[32.7,0.22],[33.1,0.18],[49.0,0.05]].forEach(([f,g])=>{const o=oac.createOscillator();o.frequency.value=f;const og=oac.createGain();og.gain.value=g;o.connect(og);og.connect(master);o.start()});
+ src.start();return await oac.startRendering()}
+$('film').onclick=async()=>{if(REC)return;
+ if(!('VideoEncoder' in window)){toast(T('这个浏览器不支持录制，请用新版 Chrome 或 Edge'));return}
+ let MM;try{const u=URL.createObjectURL(new Blob([document.getElementById('mp4mux').textContent],{type:'text/javascript'}));MM=await import(u)}catch(e){console.error(e);toast(T('录制组件加载失败'));return}
+ const saved=code(),savedG=GMODE,savedEv=EVON,savedCyc=cycOff,savedSum=summonN;
+ const restore=()=>{$('recbar').style.display='none';applyCode(saved);setG(savedG);EVON=savedEv;cycOff=savedCyc;summonN=savedSum;endSize();paused=false};
+ try{
+ const Wv=1920,Hv=1080,FPS=60,DUR=+(new URLSearchParams(location.search).get('filmdur')||150),N=DUR*FPS,T0=40;
+ paused=true;scale=1;setSize(Wv,Hv);$('panel').open=false;
+ const bar=$('recbar');bar.style.display='block';
+ const sr=48000;const abuf=await droneAudio(sr,DUR,[12+29,12+33,12+62]);
+ let acfg={codec:'mp4a.40.2',sampleRate:sr,numberOfChannels:2,bitrate:192000};
+ try{if(!(await AudioEncoder.isConfigSupported(acfg)).supported)acfg={codec:'opus',sampleRate:sr,numberOfChannels:2,bitrate:160000}}catch(e){acfg=null}
+ const target=new MM.ArrayBufferTarget();
+ const mux=new MM.Muxer({target,video:{codec:'avc',width:Wv,height:Hv,frameRate:FPS},audio:acfg?{codec:acfg.codec==='opus'?'opus':'aac',numberOfChannels:2,sampleRate:sr}:undefined,fastStart:'in-memory'});
+ const venc=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>console.error(e)});
+ venc.configure({codec:'avc1.640032',width:Wv,height:Hv,bitrate:28e6,framerate:FPS,latencyMode:'quality'});
+ const oc=document.createElement('canvas');oc.width=Wv;oc.height=Hv;const ox=oc.getContext('2d');
+ const FONT='"Noto Sans SC","Microsoft YaHei","PingFang SC",system-ui,sans-serif';
+ const txt=(t,y,size,a,weight,spacing)=>{if(a<=0)return;ox.save();ox.globalAlpha=a;ox.fillStyle='#dfe5ee';ox.shadowColor='#000';ox.shadowBlur=18;ox.font=(weight||300)+' '+size+'px '+FONT;ox.textAlign='center';ox.letterSpacing=(spacing||0)+'px';ox.fillText(t,Wv/2,y);ox.restore()};
+ const STY=[['abyss',0.65,30,0.35,0],['neon',0.18,21,-0.9,2],['real',0.05,14,0.4,0],['cine',0.32,26,-0.2,0],['ice',-0.18,20,0.9,1]];
+ cycOff=T0+12;summonN=0;EVON=true;let to=0,lastStyle=-1;
+ setVals(PRE.abyss);markPreset('abyss');setG(0);hsx=0;hsy=0;
+ const t0r=performance.now();
+ for(let f=0;f<N;f++){const tv=f/FPS;let cut=f===0;
+  if(tv<132){ if(lastStyle!==-1){} const a=ease(tv/12);dist=42+(17-42)*a;el=0.26+(0.07-0.26)*a;az=-0.95+0.6*a+(tv>12?(tv-12)*0.0028:0);
+   if(tv>12){el=0.07+0.035*Math.sin((tv-12)/120*Math.PI);dist=17-1.5*Math.sin((tv-12)/120*Math.PI)} }
+  else if(tv<147){const k=Math.min(4,Math.floor((tv-132)/3));if(k!==lastStyle){lastStyle=k;cut=true;const st=STY[k];setVals(PRE[st[0]]);setG(st[4]);el=st[1];dist=st[2];az=st[3];EVON=false}
+   az+=0.06/FPS}
+  else{ if(lastStyle!==5){lastStyle=5;cut=true;setVals(PRE.abyss);setG(0);el=0.07;dist=19;az=-0.3;EVON=false} az+=0.02/FPS }
+  const rate=Math.min(6,Math.pow((1-2/17)/(1-2/dist),5));to+=rate/FPS;tOut=to;
+  const TT=T0+tv;
+  draw(TT,1100,0.8,cut?1:0.5);draw(TT+0.5/FPS,1100,0.8,cut?0.5:0.5);
+  ox.drawImage(cv,0,0,Wv,Hv);
+  let fade=Math.min(1,tv/3)*Math.min(1,(DUR-tv)/2.5);if(fade<1){ox.fillStyle='rgba(0,0,0,'+(1-fade)+')';ox.fillRect(0,0,Wv,Hv)}
+  const ta=Math.min(1,Math.max(0,(tv-2.5)/1.5))*Math.min(1,Math.max(0,(10-tv)/1.5));
+  txt('卡冈图雅',Hv*0.42,96,ta,200,24);txt('GARGANTUA',Hv*0.42+70,30,ta*0.8,300,18);
+  if(tv>=12&&tv<132){const c=tv-12;let k=-1;for(let i=0;i<FILM_CAPS.length;i++)if(c>=FILM_CAPS[i][0])k=i;
+   if(k>=0){const dt=c-FILM_CAPS[k][0];const a=Math.min(1,dt/1.2)*Math.min(1,Math.max(0,(5.5-dt)/1.2));txt(FILM_CAPS[k][1],Hv*0.84,34,a*0.9,300,6);txt(FILM_CAPS[k][2],Hv*0.84+44,22,a*0.7,300,3)}}
+  if(tv>=147){const a=Math.min(1,(tv-147)/1)*Math.min(1,(DUR-tv)/1.5);txt('卡冈图雅 · GARGANTUA',Hv*0.45,52,a,200,12);txt('Made with Claude  ·  '+REPO_URL,Hv*0.45+60,24,a*0.75,300,3)}
+  const vf=new VideoFrame(oc,{timestamp:Math.round(f*1e6/FPS),duration:Math.round(1e6/FPS)});venc.encode(vf,{keyFrame:f%120===0});vf.close();
+  if(f%15===0){gl.finish();while(venc.encodeQueueSize>6)await new Promise(r=>setTimeout(r,5));await new Promise(r=>setTimeout(r,0));
+   const pr=(f+1)/N, el2=(performance.now()-t0r)/1000, left=el2/pr*(1-pr);bar.style.transform='scaleX('+pr+')';
+   $('fps').textContent=T('录制中')+' '+Math.round(pr*100)+'% · '+T('剩余约')+' '+Math.ceil(left/60)+' '+T('分钟')}}
+ await venc.flush();
+ if(acfg){const aenc=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>console.error(e)});aenc.configure(acfg);
+  const ch0=abuf.getChannelData(0),ch1=abuf.getChannelData(1),CH=4800;
+  for(let i=0;i<abuf.length;i+=CH){const n=Math.min(CH,abuf.length-i);const d=new Float32Array(n*2);d.set(ch0.subarray(i,i+n),0);d.set(ch1.subarray(i,i+n),n);
+   const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/sr*1e6),data:d});aenc.encode(ad);ad.close()}
+  await aenc.flush()}
+ mux.finalize();saveBlob(new Blob([target.buffer],{type:'video/mp4'}),'gargantua-film.mp4');
+ restore();toast(T('视频已保存'))}catch(e){console.error(e);restore();toast(T('录制出错了')+': '+(e&&e.message||e))}};
+if(window.self!==window.top){$('wall').style.display='none';$('film').style.display='none'}
+
+const I18N={"卡冈图雅": "Gargantua", "史瓦西黑洞 · 实时光线追踪": "Schwarzschild black hole · real-time ray tracing", "拖动环绕 · 滚轮或双指缩放": "Drag to orbit · scroll or pinch to zoom", "参数": "Controls", "深渊": "Abyss", "电影": "Cinema", "真实": "Real", "霓虹": "Neon", "冰蓝": "Ice", "随机一个": "Randomize", "全部复位": "Reset all", "分享链接": "Share link", "复制参数码": "Copy code", "导入": "Import", "粘贴参数码或分享链接": "Paste a code or share link", "颜色": "Color", "冷寂感": "Coldness", "盘色相": "Disk hue", "星云色相": "Nebula hue", "着色浓度": "Tint", "渐变速度": "Gradient speed", "饱和度": "Saturation", "黑洞与吸积盘": "Black hole & disk", "吸积盘亮度": "Disk brightness", "丝缕细度": "Filament detail", "盘厚度": "Disk thickness", "引力扭曲": "Lensing", "漩涡": "Spiral", "多普勒": "Doppler", "转速": "Spin speed", "环境": "Environment", "星云": "Nebula", "尘埃漩涡": "Dust vortex", "星星": "Stars", "黑洞暗区": "Dark halo", "辉光": "Bloom", "事件": "Events", "召唤一颗恒星": "Summon a star", "镜头": "Camera", "视野": "Field of view", "自动环绕": "Auto orbit", "颗粒暗角": "Grain & vignette", "画面倾斜": "Roll", "高清渲染一帧": "Render HD frame", "保存图片": "Save image", "复位视角": "Reset view", "旋转：": "Spin: ", "时空网格：": "Grid: ", "循环：": "Cycle: ", "字幕：": "Captions: ", "渐变：": "Gradient: ", "拖动：": "Drag: ", "声音：": "Sound: ", "开": "on", "关": "off", "顺时针": "clockwise", "逆时针": "counter-clockwise", "整体流转": "cycle", "环形渐变": "ring", "移动黑洞": "move hole", "转视角": "orbit", "高清帧 · 点画面继续": "HD frame · tap to continue", "复制被拦截了，请手动复制下面的内容": "Copy was blocked — please copy the text below", "请手动复制下面的内容": "Please copy the text below", "已全部复位": "Everything reset", "随机生成了一个黑洞": "A new random black hole", "黑洞回到中心": "Black hole recentered", "链接已复制，发给别人就能看到同一个黑洞": "Link copied — anyone who opens it sees this black hole", "参数码已复制，别人粘贴到“导入”框就能还原": "Code copied — paste it into Import to restore this look", "没识别到参数，检查一下粘贴的内容": "No settings found — check what you pasted", "一颗恒星正在靠近…": "A star drifts closer…", "它的光被黑洞弯成了一圈光环": "Its light bends into a ring around the hole", "恒星被撕碎，物质涌入吸积盘": "The star is torn apart; its matter floods the disk", "吸积盘被点燃": "The disk ignites", "光的回声在尘埃中扩散": "An echo of light spreads through the dust", "冲击波掠过之处，新的恒星诞生": "Where the shock passes, new stars are born", "远方，一颗恒星走到了尽头": "Far away, a star reaches its end", "一切归于死寂": "Silence returns", "你的浏览器不支持 WebGL2，无法运行光线追踪。请换用新版 Chrome、Edge 或 Safari。": "Your browser doesn't support WebGL2, which this ray tracer needs. Try a recent Chrome, Edge or Safari.", "实时光线追踪的黑洞，拖动可以环绕观察": "A real-time ray-traced black hole; drag to orbit", "导入参数码": "Import code", "数值": "Value", "风格预设": "Style presets", "语言：中文": "Language: 中文", "4K 壁纸": "4K wallpaper", "录制宣传片": "Record film", "正在渲染 4K 壁纸，请稍等…": "Rendering a 4K wallpaper…", "4K 壁纸已保存": "4K wallpaper saved", "这个浏览器不支持录制，请用新版 Chrome 或 Edge": "Recording needs a recent Chrome or Edge", "录制组件加载失败": "Could not load the recorder", "录制中": "Recording", "剩余约": "about", "分钟": "min left", "视频已保存": "Video saved"};
+let LANG='zh';try{const sv=localStorage.getItem('bh_lang');LANG=sv||((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en')}catch(e){LANG=(navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en'}
+const ZH=new WeakMap();
+function T(x){if(LANG!=='en'||!x)return x;const m=x.match(/^已导入 (\d+) 项$/);if(m)return 'Imported '+m[1]+' settings';if(I18N[x])return I18N[x];const i=x.indexOf('：');if(i>0){const a=x.slice(0,i+1),b=x.slice(i+1);if(I18N[a])return I18N[a]+(I18N[b]||b)}return x}
+function trNode(n){const raw=n.nodeValue;const tr=T(raw.trim());if(tr!==raw.trim()){if(!ZH.has(n))ZH.set(n,raw);n.nodeValue=raw.replace(raw.trim(),tr)}}
+function trTree(root){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())if(n.nodeValue.trim())trNode(n);
+ root.querySelectorAll('[aria-label],[placeholder]').forEach(e=>{for(const a of ['aria-label','placeholder']){const v=e.getAttribute(a);if(v){const t=T(v);if(t!==v){e.dataset['zh'+a.replace('-','')]=v;e.setAttribute(a,t)}}}})}
+function applyLang(){document.documentElement.lang=LANG==='en'?'en':'zh-CN';document.body.classList.toggle('en',LANG==='en');document.title=LANG==='en'?'Gargantua':'卡冈图雅';
+ $('lang').textContent=LANG==='en'?'Language: English':'语言：中文';if(LANG==='en')trTree(document.body)}
+new MutationObserver(ms=>{if(LANG!=='en')return;for(const m of ms){if(m.type==='characterData')trNode(m.target);else m.addedNodes.forEach(n=>{if(n.nodeType===3)trNode(n);else if(n.nodeType===1)trTree(n)})}}).observe(document.body,{subtree:true,childList:true,characterData:true});
+$('lang').onclick=()=>{try{localStorage.setItem('bh_lang',LANG==='en'?'zh':'en')}catch(e){}location.reload()};
+applyLang();
+resize();requestAnimationFrame(loop);
+}
+}
+</script>
+<script type="text/plain" id="mp4mux">/* mp4-muxer 5.1.3 · MIT License · (c) 2023 Vanilagy · github.com/Vanilagy/mp4-muxer */
+var we=(e,t,s)=>{if(!t.has(e))throw TypeError("Cannot "+s)},i=(e,t,s)=>(we(e,t,"read from private field"),s?s.call(e):t.get(e)),d=(e,t,s)=>{if(t.has(e))throw TypeError("Cannot add the same private member more than once");t instanceof WeakSet?t.add(e):t.set(e,s)},C=(e,t,s,r)=>(we(e,t,"write to private field"),r?r.call(e,s):t.set(e,s),s),rt=(e,t,s,r)=>({set _(a){C(e,t,a,s)},get _(){return i(e,t,r)}}),m=(e,t,s)=>(we(e,t,"access private method"),s),p=new Uint8Array(8),A=new DataView(p.buffer),y=e=>[(e%256+256)%256],c=e=>(A.setUint16(0,e,!1),[p[0],p[1]]),at=e=>(A.setInt16(0,e,!1),[p[0],p[1]]),Le=e=>(A.setUint32(0,e,!1),[p[1],p[2],p[3]]),n=e=>(A.setUint32(0,e,!1),[p[0],p[1],p[2],p[3]]),nt=e=>(A.setInt32(0,e,!1),[p[0],p[1],p[2],p[3]]),x=e=>(A.setUint32(0,Math.floor(e/2**32),!1),A.setUint32(4,e,!1),[p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7]]),ve=e=>(A.setInt16(0,2**8*e,!1),[p[0],p[1]]),B=e=>(A.setInt32(0,2**16*e,!1),[p[0],p[1],p[2],p[3]]),ge=e=>(A.setInt32(0,2**30*e,!1),[p[0],p[1],p[2],p[3]]),z=(e,t=!1)=>{let s=Array(e.length).fill(null).map((r,a)=>e.charCodeAt(a));return t&&s.push(0),s},ie=e=>e&&e[e.length-1],Ce=e=>{let t;for(let s of e)(!t||s.presentationTimestamp>t.presentationTimestamp)&&(t=s);return t},O=(e,t,s=!0)=>{let r=e*t;return s?Math.round(r):r},Ve=e=>{let t=e*(Math.PI/180),s=Math.cos(t),r=Math.sin(t);return[s,r,0,-r,s,0,0,0,1]},Pe=Ve(0),je=e=>[B(e[0]),B(e[1]),ge(e[2]),B(e[3]),B(e[4]),ge(e[5]),B(e[6]),B(e[7]),ge(e[8])],G=e=>!e||typeof e!="object"?e:Array.isArray(e)?e.map(G):Object.fromEntries(Object.entries(e).map(([t,s])=>[t,G(s)])),P=e=>e>=0&&e<2**32,g=(e,t,s)=>({type:e,contents:t&&new Uint8Array(t.flat(10)),children:s}),w=(e,t,s,r,a)=>g(e,[y(t),Le(s),r??[]],a),ot=e=>{let t=512;return e.fragmented?g("ftyp",[z("iso5"),n(t),z("iso5"),z("iso6"),z("mp41")]):g("ftyp",[z("isom"),n(t),z("isom"),e.holdsAvc?z("avc1"):[],z("mp41")])},ye=e=>({type:"mdat",largeSize:e}),ht=e=>({type:"free",size:e}),se=(e,t,s=!1)=>g("moov",null,[lt(t,e),...e.map(r=>ft(r,t)),s?Nt(e):null]),lt=(e,t)=>{let s=O(Math.max(0,...t.filter(l=>l.samples.length>0).map(l=>{const f=Ce(l.samples);return f.presentationTimestamp+f.duration})),Ee),r=Math.max(...t.map(l=>l.id))+1,a=!P(e)||!P(s),o=a?x:n;return w("mvhd",+a,0,[o(e),o(e),n(Ee),o(s),B(1),ve(1),Array(10).fill(0),je(Pe),Array(24).fill(0),n(r)])},ft=(e,t)=>g("trak",null,[ut(e,t),dt(e,t)]),ut=(e,t)=>{let s=Ce(e.samples),r=O(s?s.presentationTimestamp+s.duration:0,Ee),a=!P(t)||!P(r),o=a?x:n,l;return e.info.type==="video"?l=typeof e.info.rotation=="number"?Ve(e.info.rotation):e.info.rotation:l=Pe,w("tkhd",+a,3,[o(t),o(t),n(e.id),n(0),o(r),Array(8).fill(0),c(0),c(0),ve(e.info.type==="audio"?1:0),c(0),je(l),B(e.info.type==="video"?e.info.width:0),B(e.info.type==="video"?e.info.height:0)])},dt=(e,t)=>g("mdia",null,[mt(e,t),pt(e.info.type==="video"?"vide":"soun"),ct(e)]),mt=(e,t)=>{let s=Ce(e.samples),r=O(s?s.presentationTimestamp+s.duration:0,e.timescale),a=!P(t)||!P(r),o=a?x:n;return w("mdhd",+a,0,[o(t),o(t),n(e.timescale),o(r),c(21956),c(0)])},pt=e=>w("hdlr",0,0,[z("mhlr"),z(e),n(0),n(0),n(0),z("mp4-muxer-hdlr",!0)]),ct=e=>g("minf",null,[e.info.type==="video"?wt():vt(),gt(),Tt(e)]),wt=()=>w("vmhd",0,1,[c(0),c(0),c(0),c(0)]),vt=()=>w("smhd",0,0,[c(0),c(0)]),gt=()=>g("dinf",null,[Ct()]),Ct=()=>w("dref",0,0,[n(1)],[yt()]),yt=()=>w("url ",0,1),Tt=e=>{const t=e.compositionTimeOffsetTable.length>1||e.compositionTimeOffsetTable.some(s=>s.sampleCompositionTimeOffset!==0);return g("stbl",null,[St(e),It(e),Mt(e),Dt(e),Ut(e),Wt(e),t?xt(e):null])},St=e=>w("stsd",0,0,[n(1)],[e.info.type==="video"?bt(Xt[e.info.codec],e):At(Zt[e.info.codec],e)]),bt=(e,t)=>g(e,[Array(6).fill(0),c(1),c(0),c(0),Array(12).fill(0),c(t.info.width),c(t.info.height),n(4718592),n(4718592),n(0),c(1),Array(32).fill(0),c(24),at(65535)],[Gt[t.info.codec](t)]),kt=e=>e.info.decoderConfig&&g("avcC",[...new Uint8Array(e.info.decoderConfig.description)]),_t=e=>e.info.decoderConfig&&g("hvcC",[...new Uint8Array(e.info.decoderConfig.description)]),zt=e=>{if(!e.info.decoderConfig)return null;let t=e.info.decoderConfig;if(!t.colorSpace)throw new Error("'colorSpace' is required in the decoder config for VP9.");let s=t.codec.split("."),r=Number(s[1]),a=Number(s[2]),f=(Number(s[3])<<4)+(0<<1)+Number(t.colorSpace.fullRange);return w("vpcC",1,0,[y(r),y(a),y(f),y(2),y(2),y(2),c(0)])},Et=()=>{let s=(1<<7)+1;return g("av1C",[s,0,0,0])},At=(e,t)=>g(e,[Array(6).fill(0),c(1),c(0),c(0),n(0),c(t.info.numberOfChannels),c(16),c(0),c(0),B(t.info.sampleRate)],[Kt[t.info.codec](t)]),Bt=e=>{let t=new Uint8Array(e.info.decoderConfig.description);return w("esds",0,0,[n(58753152),y(32+t.byteLength),c(1),y(0),n(75530368),y(18+t.byteLength),y(64),y(21),Le(0),n(130071),n(130071),n(92307584),y(t.byteLength),...t,n(109084800),y(1),y(2)])},Ot=e=>{let t=3840,s=0;const r=e.info.decoderConfig?.description;if(r){if(r.byteLength<18)throw new TypeError("Invalid decoder description provided for Opus; must be at least 18 bytes long.");const a=ArrayBuffer.isView(r)?new DataView(r.buffer,r.byteOffset,r.byteLength):new DataView(r);t=a.getUint16(10,!0),s=a.getInt16(14,!0)}return g("dOps",[y(0),y(e.info.numberOfChannels),c(t),n(e.info.sampleRate),ve(s),y(0)])},It=e=>w("stts",0,0,[n(e.timeToSampleTable.length),e.timeToSampleTable.map(t=>[n(t.sampleCount),n(t.sampleDelta)])]),Mt=e=>{if(e.samples.every(s=>s.type==="key"))return null;let t=[...e.samples.entries()].filter(([,s])=>s.type==="key");return w("stss",0,0,[n(t.length),t.map(([s])=>n(s+1))])},Dt=e=>w("stsc",0,0,[n(e.compactlyCodedChunkTable.length),e.compactlyCodedChunkTable.map(t=>[n(t.firstChunk),n(t.samplesPerChunk),n(1)])]),Ut=e=>w("stsz",0,0,[n(0),n(e.samples.length),e.samples.map(t=>n(t.size))]),Wt=e=>e.finalizedChunks.length>0&&ie(e.finalizedChunks).offset>=2**32?w("co64",0,0,[n(e.finalizedChunks.length),e.finalizedChunks.map(t=>x(t.offset))]):w("stco",0,0,[n(e.finalizedChunks.length),e.finalizedChunks.map(t=>n(t.offset))]),xt=e=>w("ctts",0,0,[n(e.compositionTimeOffsetTable.length),e.compositionTimeOffsetTable.map(t=>[n(t.sampleCount),n(t.sampleCompositionTimeOffset)])]),Nt=e=>g("mvex",null,e.map(Ft)),Ft=e=>w("trex",0,0,[n(e.id),n(1),n(0),n(0),n(0)]),$e=(e,t)=>g("moof",null,[Rt(e),...t.map(Lt)]),Rt=e=>w("mfhd",0,0,[n(e)]),He=e=>{let t=0,s=0,r=0,a=0,o=e.type==="delta";return s|=+o,o?t|=1:t|=2,t<<24|s<<16|r<<8|a},Lt=e=>g("traf",null,[Vt(e),Pt(e),jt(e)]),Vt=e=>{let t=0;t|=8,t|=16,t|=32,t|=131072;let s=e.currentChunk.samples[1]??e.currentChunk.samples[0],r={duration:s.timescaleUnitsToNextSample,size:s.size,flags:He(s)};return w("tfhd",0,t,[n(e.id),n(r.duration),n(r.size),n(r.flags)])},Pt=e=>w("tfdt",1,0,[x(O(e.currentChunk.startTimestamp,e.timescale))]),jt=e=>{let t=e.currentChunk.samples.map(M=>M.timescaleUnitsToNextSample),s=e.currentChunk.samples.map(M=>M.size),r=e.currentChunk.samples.map(He),a=e.currentChunk.samples.map(M=>O(M.presentationTimestamp-M.decodeTimestamp,e.timescale)),o=new Set(t),l=new Set(s),f=new Set(r),v=new Set(a),S=f.size===2&&r[0]!==r[1],U=o.size>1,X=l.size>1,Fe=!S&&f.size>1,Re=v.size>1||[...v].some(M=>M!==0),W=0;return W|=1,W|=4*+S,W|=256*+U,W|=512*+X,W|=1024*+Fe,W|=2048*+Re,w("trun",1,W,[n(e.currentChunk.samples.length),n(e.currentChunk.offset-e.currentChunk.moofOffset||0),S?n(r[0]):[],e.currentChunk.samples.map((M,te)=>[U?n(t[te]):[],X?n(s[te]):[],Fe?n(r[te]):[],Re?nt(a[te]):[]])])},$t=e=>g("mfra",null,[...e.map(Ht),qt()]),Ht=(e,t)=>w("tfra",1,0,[n(e.id),n(63),n(e.finalizedChunks.length),e.finalizedChunks.map(r=>[x(O(r.startTimestamp,e.timescale)),x(r.moofOffset),n(t+1),n(1),n(1)])]),qt=()=>w("mfro",0,0,[n(0)]),Xt={avc:"avc1",hevc:"hvc1",vp9:"vp09",av1:"av01"},Gt={avc:kt,hevc:_t,vp9:zt,av1:Et},Zt={aac:"mp4a",opus:"Opus"},Kt={aac:Bt,opus:Ot},Qt=Symbol("isTarget"),re=class{},qe=class extends re{constructor(){super(...arguments),this.buffer=null}},Te=class extends re{constructor(e){if(super(),this.options=e,typeof e!="object")throw new TypeError("StreamTarget requires an options object to be passed to its constructor.");if(e.onData){if(typeof e.onData!="function")throw new TypeError("options.onData, when provided, must be a function.");if(e.onData.length<2)throw new TypeError("options.onData, when provided, must be a function that takes in at least two arguments (data and position). Ignoring the position argument, which specifies the byte offset at which the data is to be written, can lead to broken outputs.")}if(e.chunked!==void 0&&typeof e.chunked!="boolean")throw new TypeError("options.chunked, when provided, must be a boolean.");if(e.chunkSize!==void 0&&(!Number.isInteger(e.chunkSize)||e.chunkSize<=0))throw new TypeError("options.chunkSize, when provided, must be a positive integer.")}},Xe=class extends re{constructor(e,t){if(super(),this.stream=e,this.options=t,!(e instanceof FileSystemWritableFileStream))throw new TypeError("FileSystemWritableFileStreamTarget requires a FileSystemWritableFileStream instance.");if(t!==void 0&&typeof t!="object")throw new TypeError("FileSystemWritableFileStreamTarget's options, when provided, must be an object.");if(t&&t.chunkSize!==void 0&&(!Number.isInteger(t.chunkSize)||t.chunkSize<=0))throw new TypeError("options.chunkSize, when provided, must be a positive integer")}},N,j,Se=class{constructor(){this.pos=0,d(this,N,new Uint8Array(8)),d(this,j,new DataView(i(this,N).buffer)),this.offsets=new WeakMap}seek(e){this.pos=e}writeU32(e){i(this,j).setUint32(0,e,!1),this.write(i(this,N).subarray(0,4))}writeU64(e){i(this,j).setUint32(0,Math.floor(e/2**32),!1),i(this,j).setUint32(4,e,!1),this.write(i(this,N).subarray(0,8))}writeAscii(e){for(let t=0;t<e.length;t++)i(this,j).setUint8(t%8,e.charCodeAt(t)),t%8===7&&this.write(i(this,N));e.length%8!==0&&this.write(i(this,N).subarray(0,e.length%8))}writeBox(e){if(this.offsets.set(e,this.pos),e.contents&&!e.children)this.writeBoxHeader(e,e.size??e.contents.byteLength+8),this.write(e.contents);else{let t=this.pos;if(this.writeBoxHeader(e,0),e.contents&&this.write(e.contents),e.children)for(let a of e.children)a&&this.writeBox(a);let s=this.pos,r=e.size??s-t;this.seek(t),this.writeBoxHeader(e,r),this.seek(s)}}writeBoxHeader(e,t){this.writeU32(e.largeSize?1:t),this.writeAscii(e.type),e.largeSize&&this.writeU64(t)}measureBoxHeader(e){return 8+(e.largeSize?8:0)}patchBox(e){let t=this.pos;this.seek(this.offsets.get(e)),this.writeBox(e),this.seek(t)}measureBox(e){if(e.contents&&!e.children)return this.measureBoxHeader(e)+e.contents.byteLength;{let t=this.measureBoxHeader(e);if(e.contents&&(t+=e.contents.byteLength),e.children)for(let s of e.children)s&&(t+=this.measureBox(s));return t}}};N=new WeakMap,j=new WeakMap;var ae,F,Z,K,ne,be,Yt=class extends Se{constructor(e){super(),d(this,ne),d(this,ae,void 0),d(this,F,new ArrayBuffer(2**16)),d(this,Z,new Uint8Array(i(this,F))),d(this,K,0),C(this,ae,e)}write(e){m(this,ne,be).call(this,this.pos+e.byteLength),i(this,Z).set(e,this.pos),this.pos+=e.byteLength,C(this,K,Math.max(i(this,K),this.pos))}finalize(){m(this,ne,be).call(this,this.pos),i(this,ae).buffer=i(this,F).slice(0,Math.max(i(this,K),this.pos))}};ae=new WeakMap,F=new WeakMap,Z=new WeakMap,K=new WeakMap,ne=new WeakSet,be=function(e){let t=i(this,F).byteLength;for(;t<e;)t*=2;if(t===i(this,F).byteLength)return;let s=new ArrayBuffer(t),r=new Uint8Array(s);r.set(i(this,Z),0),C(this,F,s),C(this,Z,r)};var oe,R,Ge=class extends Se{constructor(e){super(),d(this,oe,void 0),d(this,R,[]),C(this,oe,e)}write(e){i(this,R).push({data:e.slice(),start:this.pos}),this.pos+=e.byteLength}flush(){if(i(this,R).length===0)return;let e=[],t=[...i(this,R)].sort((s,r)=>s.start-r.start);e.push({start:t[0].start,size:t[0].data.byteLength});for(let s=1;s<t.length;s++){let r=e[e.length-1],a=t[s];a.start<=r.start+r.size?r.size=Math.max(r.size,a.start+a.data.byteLength-r.start):e.push({start:a.start,size:a.data.byteLength})}for(let s of e){s.data=new Uint8Array(s.size);for(let r of i(this,R))s.start<=r.start&&r.start<s.start+s.size&&s.data.set(r.data,r.start-s.start);i(this,oe).options.onData?.(s.data,s.start)}i(this,R).length=0}finalize(){}};oe=new WeakMap,R=new WeakMap;var Jt=2**24,ei=2,he,E,k,le,ke,_e,Ze,ze,Ke,Q,fe,Qe=class extends Se{constructor(e){if(super(),d(this,le),d(this,_e),d(this,ze),d(this,Q),d(this,he,void 0),d(this,E,void 0),d(this,k,[]),C(this,he,e),C(this,E,e.options?.chunkSize??Jt),!Number.isInteger(i(this,E))||i(this,E)<2**10)throw new Error("Invalid StreamTarget options: chunkSize must be an integer not smaller than 1024.")}write(e){m(this,le,ke).call(this,e,this.pos),m(this,Q,fe).call(this),this.pos+=e.byteLength}finalize(){m(this,Q,fe).call(this,!0)}};he=new WeakMap,E=new WeakMap,k=new WeakMap,le=new WeakSet,ke=function(e,t){let s=i(this,k).findIndex(f=>f.start<=t&&t<f.start+i(this,E));s===-1&&(s=m(this,ze,Ke).call(this,t));let r=i(this,k)[s],a=t-r.start,o=e.subarray(0,Math.min(i(this,E)-a,e.byteLength));r.data.set(o,a);let l={start:a,end:a+o.byteLength};if(m(this,_e,Ze).call(this,r,l),r.written[0].start===0&&r.written[0].end===i(this,E)&&(r.shouldFlush=!0),i(this,k).length>ei){for(let f=0;f<i(this,k).length-1;f++)i(this,k)[f].shouldFlush=!0;m(this,Q,fe).call(this)}o.byteLength<e.byteLength&&m(this,le,ke).call(this,e.subarray(o.byteLength),t+o.byteLength)},_e=new WeakSet,Ze=function(e,t){let s=0,r=e.written.length-1,a=-1;for(;s<=r;){let o=Math.floor(s+(r-s+1)/2);e.written[o].start<=t.start?(s=o+1,a=o):r=o-1}for(e.written.splice(a+1,0,t),(a===-1||e.written[a].end<t.start)&&a++;a<e.written.length-1&&e.written[a].end>=e.written[a+1].start;)e.written[a].end=Math.max(e.written[a].end,e.written[a+1].end),e.written.splice(a+1,1)},ze=new WeakSet,Ke=function(e){let s={start:Math.floor(e/i(this,E))*i(this,E),data:new Uint8Array(i(this,E)),written:[],shouldFlush:!1};return i(this,k).push(s),i(this,k).sort((r,a)=>r.start-a.start),i(this,k).indexOf(s)},Q=new WeakSet,fe=function(e=!1){for(let t=0;t<i(this,k).length;t++){let s=i(this,k)[t];if(!(!s.shouldFlush&&!e)){for(let r of s.written)i(this,he).options.onData?.(s.data.subarray(r.start,r.end),s.start+r.start);i(this,k).splice(t--,1)}}};var ti=class extends Qe{constructor(e){super(new Te({onData:(t,s)=>e.stream.write({type:"write",data:t,position:s}),chunkSize:e.options?.chunkSize}))}},Ee=1e3,ii=["avc","hevc","vp9","av1"],si=["aac","opus"],ri=2082844800,ai=["strict","offset","cross-track-offset"],h,u,ue,_,b,T,$,H,Ae,L,V,Y,Be,Ye,Oe,Je,Ie,et,Me,tt,De,it,de,Ue,I,D,We,st,J,me,pe,xe,q,ee,ce,Ne,ni=class{constructor(e){if(d(this,Be),d(this,Oe),d(this,Ie),d(this,Me),d(this,De),d(this,de),d(this,I),d(this,We),d(this,J),d(this,pe),d(this,q),d(this,ce),d(this,h,void 0),d(this,u,void 0),d(this,ue,void 0),d(this,_,void 0),d(this,b,null),d(this,T,null),d(this,$,Math.floor(Date.now()/1e3)+ri),d(this,H,[]),d(this,Ae,1),d(this,L,[]),d(this,V,[]),d(this,Y,!1),m(this,Be,Ye).call(this,e),e.video=G(e.video),e.audio=G(e.audio),e.fastStart=G(e.fastStart),this.target=e.target,C(this,h,{firstTimestampBehavior:"strict",...e}),e.target instanceof qe)C(this,u,new Yt(e.target));else if(e.target instanceof Te)C(this,u,e.target.options?.chunked?new Qe(e.target):new Ge(e.target));else if(e.target instanceof Xe)C(this,u,new ti(e.target));else throw new Error(`Invalid target: ${e.target}`);m(this,Me,tt).call(this),m(this,Oe,Je).call(this)}addVideoChunk(e,t,s,r){if(!(e instanceof EncodedVideoChunk))throw new TypeError("addVideoChunk's first argument (sample) must be of type EncodedVideoChunk.");if(t&&typeof t!="object")throw new TypeError("addVideoChunk's second argument (meta), when provided, must be an object.");if(s!==void 0&&(!Number.isFinite(s)||s<0))throw new TypeError("addVideoChunk's third argument (timestamp), when provided, must be a non-negative real number.");if(r!==void 0&&!Number.isFinite(r))throw new TypeError("addVideoChunk's fourth argument (compositionTimeOffset), when provided, must be a real number.");let a=new Uint8Array(e.byteLength);e.copyTo(a),this.addVideoChunkRaw(a,e.type,s??e.timestamp,e.duration,t,r)}addVideoChunkRaw(e,t,s,r,a,o){if(!(e instanceof Uint8Array))throw new TypeError("addVideoChunkRaw's first argument (data) must be an instance of Uint8Array.");if(t!=="key"&&t!=="delta")throw new TypeError("addVideoChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(s)||s<0)throw new TypeError("addVideoChunkRaw's third argument (timestamp) must be a non-negative real number.");if(!Number.isFinite(r)||r<0)throw new TypeError("addVideoChunkRaw's fourth argument (duration) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addVideoChunkRaw's fifth argument (meta), when provided, must be an object.");if(o!==void 0&&!Number.isFinite(o))throw new TypeError("addVideoChunkRaw's sixth argument (compositionTimeOffset), when provided, must be a real number.");if(m(this,ce,Ne).call(this),!i(this,h).video)throw new Error("No video track declared.");if(typeof i(this,h).fastStart=="object"&&i(this,b).samples.length===i(this,h).fastStart.expectedVideoChunks)throw new Error(`Cannot add more video chunks than specified in 'fastStart' (${i(this,h).fastStart.expectedVideoChunks}).`);let l=m(this,de,Ue).call(this,i(this,b),e,t,s,r,a,o);if(i(this,h).fastStart==="fragmented"&&i(this,T)){for(;i(this,V).length>0&&i(this,V)[0].decodeTimestamp<=l.decodeTimestamp;){let f=i(this,V).shift();m(this,I,D).call(this,i(this,T),f)}l.decodeTimestamp<=i(this,T).lastDecodeTimestamp?m(this,I,D).call(this,i(this,b),l):i(this,L).push(l)}else m(this,I,D).call(this,i(this,b),l)}addAudioChunk(e,t,s){if(!(e instanceof EncodedAudioChunk))throw new TypeError("addAudioChunk's first argument (sample) must be of type EncodedAudioChunk.");if(t&&typeof t!="object")throw new TypeError("addAudioChunk's second argument (meta), when provided, must be an object.");if(s!==void 0&&(!Number.isFinite(s)||s<0))throw new TypeError("addAudioChunk's third argument (timestamp), when provided, must be a non-negative real number.");let r=new Uint8Array(e.byteLength);e.copyTo(r),this.addAudioChunkRaw(r,e.type,s??e.timestamp,e.duration,t)}addAudioChunkRaw(e,t,s,r,a){if(!(e instanceof Uint8Array))throw new TypeError("addAudioChunkRaw's first argument (data) must be an instance of Uint8Array.");if(t!=="key"&&t!=="delta")throw new TypeError("addAudioChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(s)||s<0)throw new TypeError("addAudioChunkRaw's third argument (timestamp) must be a non-negative real number.");if(!Number.isFinite(r)||r<0)throw new TypeError("addAudioChunkRaw's fourth argument (duration) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addAudioChunkRaw's fifth argument (meta), when provided, must be an object.");if(m(this,ce,Ne).call(this),!i(this,h).audio)throw new Error("No audio track declared.");if(typeof i(this,h).fastStart=="object"&&i(this,T).samples.length===i(this,h).fastStart.expectedAudioChunks)throw new Error(`Cannot add more audio chunks than specified in 'fastStart' (${i(this,h).fastStart.expectedAudioChunks}).`);let o=m(this,de,Ue).call(this,i(this,T),e,t,s,r,a);if(i(this,h).fastStart==="fragmented"&&i(this,b)){for(;i(this,L).length>0&&i(this,L)[0].decodeTimestamp<=o.decodeTimestamp;){let l=i(this,L).shift();m(this,I,D).call(this,i(this,b),l)}o.decodeTimestamp<=i(this,b).lastDecodeTimestamp?m(this,I,D).call(this,i(this,T),o):i(this,V).push(o)}else m(this,I,D).call(this,i(this,T),o)}finalize(){if(i(this,Y))throw new Error("Cannot finalize a muxer more than once.");if(i(this,h).fastStart==="fragmented"){for(let t of i(this,L))m(this,I,D).call(this,i(this,b),t);for(let t of i(this,V))m(this,I,D).call(this,i(this,T),t);m(this,pe,xe).call(this,!1)}else i(this,b)&&m(this,J,me).call(this,i(this,b)),i(this,T)&&m(this,J,me).call(this,i(this,T));let e=[i(this,b),i(this,T)].filter(Boolean);if(i(this,h).fastStart==="in-memory"){let t;for(let r=0;r<2;r++){let a=se(e,i(this,$)),o=i(this,u).measureBox(a);t=i(this,u).measureBox(i(this,_));let l=i(this,u).pos+o+t;for(let f of i(this,H)){f.offset=l;for(let{data:v}of f.samples)l+=v.byteLength,t+=v.byteLength}if(l<2**32)break;t>=2**32&&(i(this,_).largeSize=!0)}let s=se(e,i(this,$));i(this,u).writeBox(s),i(this,_).size=t,i(this,u).writeBox(i(this,_));for(let r of i(this,H))for(let a of r.samples)i(this,u).write(a.data),a.data=null}else if(i(this,h).fastStart==="fragmented"){let t=i(this,u).pos,s=$t(e);i(this,u).writeBox(s);let r=i(this,u).pos-t;i(this,u).seek(i(this,u).pos-4),i(this,u).writeU32(r)}else{let t=i(this,u).offsets.get(i(this,_)),s=i(this,u).pos-t;i(this,_).size=s,i(this,_).largeSize=s>=2**32,i(this,u).patchBox(i(this,_));let r=se(e,i(this,$));if(typeof i(this,h).fastStart=="object"){i(this,u).seek(i(this,ue)),i(this,u).writeBox(r);let a=t-i(this,u).pos;i(this,u).writeBox(ht(a))}else i(this,u).writeBox(r)}m(this,q,ee).call(this),i(this,u).finalize(),C(this,Y,!0)}};h=new WeakMap,u=new WeakMap,ue=new WeakMap,_=new WeakMap,b=new WeakMap,T=new WeakMap,$=new WeakMap,H=new WeakMap,Ae=new WeakMap,L=new WeakMap,V=new WeakMap,Y=new WeakMap,Be=new WeakSet,Ye=function(e){if(typeof e!="object")throw new TypeError("The muxer requires an options object to be passed to its constructor.");if(!(e.target instanceof re))throw new TypeError("The target must be provided and an instance of Target.");if(e.video){if(!ii.includes(e.video.codec))throw new TypeError(`Unsupported video codec: ${e.video.codec}`);if(!Number.isInteger(e.video.width)||e.video.width<=0)throw new TypeError(`Invalid video width: ${e.video.width}. Must be a positive integer.`);if(!Number.isInteger(e.video.height)||e.video.height<=0)throw new TypeError(`Invalid video height: ${e.video.height}. Must be a positive integer.`);const t=e.video.rotation;if(typeof t=="number"&&![0,90,180,270].includes(t))throw new TypeError(`Invalid video rotation: ${t}. Has to be 0, 90, 180 or 270.`);if(Array.isArray(t)&&(t.length!==9||t.some(s=>typeof s!="number")))throw new TypeError(`Invalid video transformation matrix: ${t.join()}`);if(e.video.frameRate!==void 0&&(!Number.isInteger(e.video.frameRate)||e.video.frameRate<=0))throw new TypeError(`Invalid video frame rate: ${e.video.frameRate}. Must be a positive integer.`)}if(e.audio){if(!si.includes(e.audio.codec))throw new TypeError(`Unsupported audio codec: ${e.audio.codec}`);if(!Number.isInteger(e.audio.numberOfChannels)||e.audio.numberOfChannels<=0)throw new TypeError(`Invalid number of audio channels: ${e.audio.numberOfChannels}. Must be a positive integer.`);if(!Number.isInteger(e.audio.sampleRate)||e.audio.sampleRate<=0)throw new TypeError(`Invalid audio sample rate: ${e.audio.sampleRate}. Must be a positive integer.`)}if(e.firstTimestampBehavior&&!ai.includes(e.firstTimestampBehavior))throw new TypeError(`Invalid first timestamp behavior: ${e.firstTimestampBehavior}`);if(typeof e.fastStart=="object"){if(e.video){if(e.fastStart.expectedVideoChunks===void 0)throw new TypeError("'fastStart' is an object but is missing property 'expectedVideoChunks'.");if(!Number.isInteger(e.fastStart.expectedVideoChunks)||e.fastStart.expectedVideoChunks<0)throw new TypeError("'expectedVideoChunks' must be a non-negative integer.")}if(e.audio){if(e.fastStart.expectedAudioChunks===void 0)throw new TypeError("'fastStart' is an object but is missing property 'expectedAudioChunks'.");if(!Number.isInteger(e.fastStart.expectedAudioChunks)||e.fastStart.expectedAudioChunks<0)throw new TypeError("'expectedAudioChunks' must be a non-negative integer.")}}else if(![!1,"in-memory","fragmented"].includes(e.fastStart))throw new TypeError("'fastStart' option must be false, 'in-memory', 'fragmented' or an object.")},Oe=new WeakSet,Je=function(){if(i(this,u).writeBox(ot({holdsAvc:i(this,h).video?.codec==="avc",fragmented:i(this,h).fastStart==="fragmented"})),C(this,ue,i(this,u).pos),i(this,h).fastStart==="in-memory")C(this,_,ye(!1));else if(i(this,h).fastStart!=="fragmented"){if(typeof i(this,h).fastStart=="object"){let e=m(this,Ie,et).call(this);i(this,u).seek(i(this,u).pos+e)}C(this,_,ye(!0)),i(this,u).writeBox(i(this,_))}m(this,q,ee).call(this)},Ie=new WeakSet,et=function(){if(typeof i(this,h).fastStart!="object")return;let e=0,t=[i(this,h).fastStart.expectedVideoChunks,i(this,h).fastStart.expectedAudioChunks];for(let s of t)s&&(e+=8*Math.ceil(2/3*s),e+=4*s,e+=12*Math.ceil(2/3*s),e+=4*s,e+=8*s);return e+=4096,e},Me=new WeakSet,tt=function(){if(i(this,h).video&&C(this,b,{id:1,info:{type:"video",codec:i(this,h).video.codec,width:i(this,h).video.width,height:i(this,h).video.height,rotation:i(this,h).video.rotation??0,decoderConfig:null},timescale:i(this,h).video.frameRate??57600,samples:[],finalizedChunks:[],currentChunk:null,firstDecodeTimestamp:void 0,lastDecodeTimestamp:-1,timeToSampleTable:[],compositionTimeOffsetTable:[],lastTimescaleUnits:null,lastSample:null,compactlyCodedChunkTable:[]}),i(this,h).audio&&(C(this,T,{id:i(this,h).video?2:1,info:{type:"audio",codec:i(this,h).audio.codec,numberOfChannels:i(this,h).audio.numberOfChannels,sampleRate:i(this,h).audio.sampleRate,decoderConfig:null},timescale:i(this,h).audio.sampleRate,samples:[],finalizedChunks:[],currentChunk:null,firstDecodeTimestamp:void 0,lastDecodeTimestamp:-1,timeToSampleTable:[],compositionTimeOffsetTable:[],lastTimescaleUnits:null,lastSample:null,compactlyCodedChunkTable:[]}),i(this,h).audio.codec==="aac")){let e=m(this,De,it).call(this,2,i(this,h).audio.sampleRate,i(this,h).audio.numberOfChannels);i(this,T).info.decoderConfig={codec:i(this,h).audio.codec,description:e,numberOfChannels:i(this,h).audio.numberOfChannels,sampleRate:i(this,h).audio.sampleRate}}},De=new WeakSet,it=function(e,t,s){let a=[96e3,88200,64e3,48e3,44100,32e3,24e3,22050,16e3,12e3,11025,8e3,7350].indexOf(t),o=s,l="";l+=e.toString(2).padStart(5,"0"),l+=a.toString(2).padStart(4,"0"),a===15&&(l+=t.toString(2).padStart(24,"0")),l+=o.toString(2).padStart(4,"0");let f=Math.ceil(l.length/8)*8;l=l.padEnd(f,"0");let v=new Uint8Array(l.length/8);for(let S=0;S<l.length;S+=8)v[S/8]=parseInt(l.slice(S,S+8),2);return v},de=new WeakSet,Ue=function(e,t,s,r,a,o,l){let f=r/1e6,v=(r-(l??0))/1e6,S=a/1e6,U=m(this,We,st).call(this,f,v,e);return f=U.presentationTimestamp,v=U.decodeTimestamp,o?.decoderConfig&&(e.info.decoderConfig===null?e.info.decoderConfig=o.decoderConfig:Object.assign(e.info.decoderConfig,o.decoderConfig)),{presentationTimestamp:f,decodeTimestamp:v,duration:S,data:t,size:t.byteLength,type:s,timescaleUnitsToNextSample:O(S,e.timescale)}},I=new WeakSet,D=function(e,t){i(this,h).fastStart!=="fragmented"&&e.samples.push(t);const s=O(t.presentationTimestamp-t.decodeTimestamp,e.timescale);if(e.lastTimescaleUnits!==null){let a=O(t.decodeTimestamp,e.timescale,!1),o=Math.round(a-e.lastTimescaleUnits);if(e.lastTimescaleUnits+=o,e.lastSample.timescaleUnitsToNextSample=o,i(this,h).fastStart!=="fragmented"){let l=ie(e.timeToSampleTable);l.sampleCount===1?(l.sampleDelta=o,l.sampleCount++):l.sampleDelta===o?l.sampleCount++:(l.sampleCount--,e.timeToSampleTable.push({sampleCount:2,sampleDelta:o}));const f=ie(e.compositionTimeOffsetTable);f.sampleCompositionTimeOffset===s?f.sampleCount++:e.compositionTimeOffsetTable.push({sampleCount:1,sampleCompositionTimeOffset:s})}}else e.lastTimescaleUnits=0,i(this,h).fastStart!=="fragmented"&&(e.timeToSampleTable.push({sampleCount:1,sampleDelta:O(t.duration,e.timescale)}),e.compositionTimeOffsetTable.push({sampleCount:1,sampleCompositionTimeOffset:s}));e.lastSample=t;let r=!1;if(!e.currentChunk)r=!0;else{let a=t.presentationTimestamp-e.currentChunk.startTimestamp;if(i(this,h).fastStart==="fragmented"){let o=i(this,b)??i(this,T);e===o&&t.type==="key"&&a>=1&&(r=!0,m(this,pe,xe).call(this))}else r=a>=.5}r&&(e.currentChunk&&m(this,J,me).call(this,e),e.currentChunk={startTimestamp:t.presentationTimestamp,samples:[]}),e.currentChunk.samples.push(t)},We=new WeakSet,st=function(e,t,s){const r=i(this,h).firstTimestampBehavior==="strict",a=s.lastDecodeTimestamp===-1;if(r&&a&&t!==0)throw new Error(`The first chunk for your media track must have a timestamp of 0 (received DTS=${t}).Non-zero first timestamps are often caused by directly piping frames or audio data from a MediaStreamTrack into the encoder. Their timestamps are typically relative to the age of thedocument, which is probably what you want.
+
+If you want to offset all timestamps of a track such that the first one is zero, set firstTimestampBehavior: 'offset' in the options.
+`);if(i(this,h).firstTimestampBehavior==="offset"||i(this,h).firstTimestampBehavior==="cross-track-offset"){s.firstDecodeTimestamp===void 0&&(s.firstDecodeTimestamp=t);let l;i(this,h).firstTimestampBehavior==="offset"?l=s.firstDecodeTimestamp:l=Math.min(i(this,b)?.firstDecodeTimestamp??1/0,i(this,T)?.firstDecodeTimestamp??1/0),t-=l,e-=l}if(t<s.lastDecodeTimestamp)throw new Error(`Timestamps must be monotonically increasing (DTS went from ${s.lastDecodeTimestamp*1e6} to ${t*1e6}).`);return s.lastDecodeTimestamp=t,{presentationTimestamp:e,decodeTimestamp:t}},J=new WeakSet,me=function(e){if(i(this,h).fastStart==="fragmented")throw new Error("Can't finalize individual chunks if 'fastStart' is set to 'fragmented'.");if(e.currentChunk){if(e.finalizedChunks.push(e.currentChunk),i(this,H).push(e.currentChunk),(e.compactlyCodedChunkTable.length===0||ie(e.compactlyCodedChunkTable).samplesPerChunk!==e.currentChunk.samples.length)&&e.compactlyCodedChunkTable.push({firstChunk:e.finalizedChunks.length,samplesPerChunk:e.currentChunk.samples.length}),i(this,h).fastStart==="in-memory"){e.currentChunk.offset=0;return}e.currentChunk.offset=i(this,u).pos;for(let t of e.currentChunk.samples)i(this,u).write(t.data),t.data=null;m(this,q,ee).call(this)}},pe=new WeakSet,xe=function(e=!0){if(i(this,h).fastStart!=="fragmented")throw new Error("Can't finalize a fragment unless 'fastStart' is set to 'fragmented'.");let t=[i(this,b),i(this,T)].filter(f=>f&&f.currentChunk);if(t.length===0)return;let s=rt(this,Ae)._++;if(s===1){let f=se(t,i(this,$),!0);i(this,u).writeBox(f)}let r=i(this,u).pos,a=$e(s,t);i(this,u).writeBox(a);{let f=ye(!1),v=0;for(let U of t)for(let X of U.currentChunk.samples)v+=X.size;let S=i(this,u).measureBox(f)+v;S>=2**32&&(f.largeSize=!0,S=i(this,u).measureBox(f)+v),f.size=S,i(this,u).writeBox(f)}for(let f of t){f.currentChunk.offset=i(this,u).pos,f.currentChunk.moofOffset=r;for(let v of f.currentChunk.samples)i(this,u).write(v.data),v.data=null}let o=i(this,u).pos;i(this,u).seek(i(this,u).offsets.get(a));let l=$e(s,t);i(this,u).writeBox(l),i(this,u).seek(o);for(let f of t)f.finalizedChunks.push(f.currentChunk),i(this,H).push(f.currentChunk),f.currentChunk=null;e&&m(this,q,ee).call(this)},q=new WeakSet,ee=function(){i(this,u)instanceof Ge&&i(this,u).flush()},ce=new WeakSet,Ne=function(){if(i(this,Y))throw new Error("Cannot add new video or audio chunks after the file has been finalized.")};export{qe as ArrayBufferTarget,Xe as FileSystemWritableFileStreamTarget,ni as Muxer,Te as StreamTarget};
+</script>
+</body>
+</html>
