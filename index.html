@@ -588,8 +588,10 @@ $('film').onclick=async()=>{if(REC)return;
  applyPreset('abyss');hsx=0;hsy=0;
  const t0r=performance.now();
  for(let f=F0;f<N;f++){const tv=f/FPS;let cut=f===F0;
-  if(tv<47){ CYCOV=cycAt(tv); const a=ease(tv/5);dist=42+(17-42)*a;el=0.26+(0.07-0.26)*a;az=-0.95+0.6*a+(tv>5?(tv-5)*0.006:0);
-   if(tv>5){const w=Math.sin((tv-5)/42*Math.PI);el=0.07+0.035*w;dist=17-1.5*w} }
+  if(tv<47){ CYCOV=cycAt(tv);
+   if(tv<12){const a=ease(tv/12);dist=88*Math.pow(17/88,a);el=0.32+(0.07-0.32)*a;az=-1.1+0.75*a}
+   else if(tv<41){const w=Math.sin((tv-12)/29*Math.PI);el=0.07+0.03*w;dist=17-1.5*w;az=-0.35+(tv-12)*0.006}
+   else{const b=ease((tv-41)/6);dist=17*Math.pow(78/17,b);el=0.07+0.22*b;az=-0.35+29*0.006+(tv-41)*0.01} }
   else if(tv<57){CYCOV=null;const k=Math.min(4,Math.floor((tv-47)/2));if(k!==lastStyle){lastStyle=k;cut=true;const st=STY[k];applyPreset(st[0]);el=st[1];dist=st[2];az=st[3];EVON=false}
    az+=0.06/FPS}
   else{ if(lastStyle!==5){lastStyle=5;cut=true;applyPreset('abyss');el=0.07;dist=19;az=-0.3;EVON=false} az+=0.02/FPS }
@@ -599,7 +601,7 @@ $('film').onclick=async()=>{if(REC)return;
   ox.drawImage(cv,0,0,Wv,Hv);
   let fade=Math.min(1,tv/1.5)*Math.min(1,(Math.max(DUR,60)-tv)/1.5);if(fade<1){ox.fillStyle='rgba(0,0,0,'+(1-fade)+')';ox.fillRect(0,0,Wv,Hv)}
   const ta=Math.min(1,Math.max(0,(tv-0.8)/1))*Math.min(1,Math.max(0,(4.6-tv)/1));
-  txt('卡冈图雅',Hv*0.42,96,ta,200,24);txt('GARGANTUA',Hv*0.42+70,30,ta*0.8,300,18);
+  txt('卡冈图雅',Hv*0.2,96,ta,200,24);txt('GARGANTUA',Hv*0.2+70,30,ta*0.8,300,18);
   if(tv>=5&&tv<47){let k=-1;for(let i=0;i<VCAPS.length;i++)if(tv>=VCAPS[i][0])k=i;
    if(k>=0){const st=VCAPS[k][0],en=(k+1<VCAPS.length?VCAPS[k+1][0]:47)-0.2,dur=Math.min(4.2,en-st),dt=tv-st;const a=Math.min(1,dt/0.6)*Math.min(1,Math.max(0,(dur-dt)/0.6));const C=FILM_CAPS[VCAPS[k][1]];txt(C[1],Hv*0.84,34,a*0.9,300,6);txt(C[2],Hv*0.84+44,22,a*0.7,300,3)}}
   if(tv>=57){const a=Math.min(1,(tv-57)/0.6)*Math.min(1,(DUR-tv)/1);txt('卡冈图雅 · GARGANTUA',Hv*0.45,52,a,200,12);txt('Made with Claude  ·  '+REPO_URL,Hv*0.45+60,24,a*0.75,300,3)}
